@@ -16,6 +16,7 @@ from Backend.artificial_intelligence.agent.protocol import (
     extract_user_parts,
     wrap_part_as_tool_message,
     USE_ARTIFICIAL_TOOL_FOR_MEDIA,
+    file_url_to_data_uri,
 )
 from Backend.artificial_intelligence.service.context import (
     reset_current_session,
@@ -50,10 +51,12 @@ def process_chat_request(payload: Any) -> Dict[str, Any]:
                     # [修正] 传入 session_id，确保伪造工具消息的上下文正确
                     tool_msg = wrap_part_as_tool_message(part, session_id)
                     artificial_tool_messages.append(tool_msg)
+                    human_content_blocks[0]["text"] += f"[PS: 前文的工具信息包含上传的{c_type}。如果有工具需要使用这个{c_type}，\
+请从工具消息中获取对应的URL。]"
                 else:
                     if c_type == "image":
                         human_content_blocks.append(
-                            {"type": "image_url", "image_url": {"url": url}}
+                            {"type": "image_url", "image_url": {"url": file_url_to_data_uri(url)}}
                         )
 
     if not human_content_blocks:

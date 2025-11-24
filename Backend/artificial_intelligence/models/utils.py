@@ -6,10 +6,15 @@ Models 模块通用工具集
 from __future__ import annotations
 
 import time
+import logging
+import base64
+import mimetypes
+
+from urllib.request import url2pathname
+from urllib.parse import urlparse
 from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, TypeVar, Tuple, Optional
-import logging
 
 from PIL import Image
 
@@ -97,6 +102,38 @@ def resize_image_with_constraints(
     output_path = image_path.parent / f"resized_{image_path.name}"
     img.resize((new_w, new_h), Image.Resampling.LANCZOS).save(output_path, quality=95)
     return str(output_path)
+
+
+def file_url_to_data_uri(file_url):
+    """
+    如果输入是 file:// URL，则转换为 Data URI (base64)；
+    否则（如 http:// 或普通路径）原样返回输入。
+    """
+    # 1. 解析 URL
+    parsed = urlparse(file_url)
+
+    # [新增判定] 如果协议不是 file (例如 http, https, 或无协议头)，直接返回原字符串
+    if parsed.scheme != "file":
+        return file_url
+
+    # 2. 转换为本地系统路径
+    file_path = url2pathname(parsed.path)
+
+    try:
+        # 3. 自动判断 MIME 类型
+        mime_type, _ = mimetypes.guess_type(file_path)
+        if not mime_type:
+            mime_type = "application/octet-stream"
+
+        # 4. 读取并编码
+        with open(file_path, "rb") as f:
+            base64_data = base64.b64encode(f.read()).decode("utf-8")
+            return f"data:{mime_type};base64,{base64_data}"
+
+    except (FileNotFoundError, PermissionError):
+        # 可选：如果文件不存在或无权读取，也可选择原样返回或抛出异常
+        # 这里保持原样返回作为一种容错策略，或者你可以 raise
+        return file_url
 
 
 # ========== 重试工具 ==========
@@ -266,7 +303,9 @@ class TaskPoller:
         icon = status_icons.get(status, "[?]")
 
         print(
-            f"\r   {icon} 第 {attempts} 次查询 | " f"已等待 {elapsed:.1f}秒 | " f"状态: {status} ",
+            f"\r   {icon} 第 {attempts} 次查询 | "
+            f"已等待 {elapsed:.1f}秒 | "
+            f"状态: {status} ",
             end="",
             flush=True,
         )
@@ -277,4 +316,5 @@ __all__ = [
     "resize_image_with_constraints",
     "retry_operation",
     "TaskPoller",
+    "file_url_to_data_uri",
 ]

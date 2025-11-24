@@ -27,7 +27,7 @@ from typing import List, Optional
 # Configuration: Choose pip tool
 # ============================================================
 # Set to True to use 'uv pip', False to use standard 'pip'
-USE_UV_PIP = True
+USE_UV_PIP = False
 
 ROOT = Path(__file__).resolve().parent
 REQUIREMENTS = ROOT / "requirements.txt"
@@ -129,7 +129,8 @@ def ensure_python_requirements(requirements_file: Path = REQUIREMENTS) -> None:
         rc = _run(pip_cmd_base + ["install", req])
         if rc != 0:
             print(
-                f"ERROR: Failed to install '{req}'. You may retry or run: {' '.join(pip_cmd_base)} install -r {requirements_file}"
+                f"ERROR: Failed to install '{req}'. You may retry or run: \
+{' '.join(pip_cmd_base)} install -r {requirements_file}"
             )
             sys.exit(rc)
 

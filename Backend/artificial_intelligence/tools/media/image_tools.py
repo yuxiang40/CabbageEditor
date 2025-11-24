@@ -86,6 +86,8 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
             scene_url=scene_url,
         )
 
+        print(prompt, aspect_ratio, product_url, scene_url)
+
         try:
             image_url, mime_type = client.generate(
                 prompt=data.prompt,

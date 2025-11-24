@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
 from Backend.artificial_intelligence.config.ai_config import ProviderConfig
-from Backend.artificial_intelligence.models.utils import retry_operation, BaseAPIClient
+from Backend.artificial_intelligence.models.utils import retry_operation, BaseAPIClient, file_url_to_data_uri
 
 
 class LingyaImageClient(BaseAPIClient):
@@ -113,11 +113,11 @@ class LingyaImageClient(BaseAPIClient):
             # 如果是data URI，直接使用
             elif source.startswith("data:"):
                 images.append(source)
-            # 如果是本地路径或autosave URL，转换为base64
-            # else:
-            # data = _load_image_as_data_uri(store, source)
-            #     if data:
-            #         images.append(data)
+            # 如果是本地路径，转换为base64
+            else:
+                data = file_url_to_data_uri(source)
+                if data:
+                    images.append(data)
         return images
 
 
