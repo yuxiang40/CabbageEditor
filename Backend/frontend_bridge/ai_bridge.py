@@ -100,6 +100,7 @@ class AIService(QObject):
                 if isinstance(meta_in, dict) and "token" in meta_in:
                     token = meta_in.pop("token") or token
 
+            # 异步处理输入 payload
             payload = payload_processor.process_input_payload(payload)
 
             # 在线程池中执行阻塞的 AI 调用
@@ -110,6 +111,7 @@ class AIService(QObject):
             # 若有 token，仅在回传给前端时复用，用于本地匹配，不进入实际 AI 请求/响应格式
             try:
                 result_obj = json.loads(result)
+                # 异步处理输出 payload
                 result_obj = payload_processor.process_output_payload(result_obj)
                 print("AI 处理后响应：", result_obj)
             except Exception as e:
@@ -136,9 +138,7 @@ class AIService(QObject):
 
             error_payload = build_error_response(
                 interface_type="integrated",
-                session_id=(
-                    msg_data.get("session_id") if isinstance(msg_data, dict) else None
-                ),
+                session_id=(msg_data.get("session_id") if isinstance(msg_data, dict) else None),
                 exc=exc,
                 metadata=metadata,
             )
