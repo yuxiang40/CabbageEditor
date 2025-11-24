@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+
 from typing import Any, Dict
+import logging
 
 from Backend.artificial_intelligence.config.ai_config import get_ai_config
 
@@ -30,6 +32,7 @@ def _extract_prompt_and_image(request_data: Dict[str, Any]) -> Dict[str, str]:
             prompt = " ".join(prompt_parts).strip()
         if image_parts:
             image_url = image_parts[0]
+    logging.debug(f"提取到 prompt: {prompt}, image_url: {image_url}")
     return {"prompt": prompt, "image_url": image_url}
 
 
@@ -39,6 +42,7 @@ def handle_video_generation(payload: Any) -> str:
     session_id = request_data.get("session_id") or "default"
     metadata = request_data.get("metadata", {})
     try:
+        logging.info(f"收到视频生成请求: {request_data}")
         extracted = _extract_prompt_and_image(request_data)
         prompt = extracted["prompt"]
         image_url = extracted["image_url"]
@@ -48,6 +52,8 @@ def handle_video_generation(payload: Any) -> str:
 
         resolution = extract_parameter(request_data, "resolution", "720P")
         prompt_extend = extract_parameter(request_data, "prompt_extend", True)
+        logging.info(f"视频生成参数: prompt={prompt}, image_url={image_url}, resolution={resolution},\
+ prompt_extend={prompt_extend}")
 
         cfg = get_ai_config()
         from Backend.artificial_intelligence.tools.media.video_tools import (
@@ -59,6 +65,7 @@ def handle_video_generation(payload: Any) -> str:
             raise RuntimeError("视频生成功能未启用或配置不完整")
         video_tool = tools[0]
         with session_context(session_id) as sid:
+            logging.info(f"进入 session_context: {sid}")
             result_json = video_tool.func(
                 prompt=prompt,
                 image_url=image_url,
@@ -66,18 +73,22 @@ def handle_video_generation(payload: Any) -> str:
                 prompt_extend=prompt_extend,
             )
             session_id = sid
+        logging.info(f"video_tool 返回: {result_json}")
 
         # 解析 Tool 返回的 Envelope JSON
         tool_envelope = parse_tool_response(result_json)
+        logging.debug(f"解析 tool_envelope: {tool_envelope}")
 
         # 检查错误
         if tool_envelope.get("error_code", 0) != 0:
             error_msg = tool_envelope.get("status_info", "未知错误")
+            logging.error(f"视频生成失败: {error_msg}")
             raise RuntimeError(f"视频生成失败: {error_msg}")
 
         # 提取 llm_content
         llm_content = tool_envelope.get("llm_content", [])
         if not llm_content:
+            logging.error("视频生成未返回有效内容")
             raise RuntimeError("视频生成未返回有效内容")
 
         # 提取并清洗 parts
@@ -103,8 +114,10 @@ def handle_video_generation(payload: Any) -> str:
             # 移除 None 值字段
             cleaned_part = {k: v for k, v in cleaned_part.items() if v is not None}
             cleaned_parts.append(cleaned_part)
+        logging.debug(f"清洗后的 parts: {cleaned_parts}")
 
         if not cleaned_parts:
+            logging.error("视频生成未返回有效的视频部分")
             raise RuntimeError("视频生成未返回有效的视频部分")
 
         return build_success_response(
@@ -114,6 +127,7 @@ def handle_video_generation(payload: Any) -> str:
             parts=cleaned_parts,
         )
     except Exception as exc:  # noqa: BLE001
+        logging.error(f"视频生成异常: {exc}")
         return build_error_response(
             interface_type="video",
             session_id=session_id,

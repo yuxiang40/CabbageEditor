@@ -4,6 +4,7 @@ import json
 import time
 from contextlib import contextmanager
 from typing import Any, Dict, Iterable, List, Optional
+from collections.abc import Mapping
 
 from Backend.artificial_intelligence.agent.conversation import default_session_id
 from Backend.artificial_intelligence.service.context import (
@@ -13,8 +14,48 @@ from Backend.artificial_intelligence.service.context import (
 
 
 def ensure_dict(payload: Any) -> Dict[str, Any]:
-    """确保 payload 为字典，非字典时返回空字典。"""
-    return payload if isinstance(payload, dict) else {}
+    """确保 payload 为字典。
+
+    支持的输入类型：
+    - 已是 dict：直接返回
+    - JSON 字符串或 bytes：尝试解析 JSON，若结果为 dict 则返回
+    - Mapping（例如 OrderedDict）：转换为 dict 并返回
+    其它情况：返回空字典（保持向后兼容）
+    """
+    # 直接是 dict
+    if isinstance(payload, dict):
+        return payload
+
+    # 如果是 JSON 字符串
+    if isinstance(payload, str):
+        try:
+            data = json.loads(payload)
+            if isinstance(data, dict):
+                return data
+            return {}
+        except json.JSONDecodeError:
+            return {}
+
+    # 如果是 bytes，尝试解码并解析
+    if isinstance(payload, (bytes, bytearray)):
+        try:
+            text = payload.decode()
+            data = json.loads(text)
+            if isinstance(data, dict):
+                return data
+            return {}
+        except Exception:
+            return {}
+
+    # 支持 Mapping 子类（例如 OrderedDict）
+    if isinstance(payload, Mapping):
+        try:
+            return dict(payload)
+        except Exception:
+            return {}
+
+    # 其它情况保持原有兼容行为：返回空字典
+    return {}
 
 
 def require_fields(data: Dict[str, Any], fields: Iterable[str]) -> None:
