@@ -46,20 +46,20 @@ def _build_agent(config: AIConfig) -> Any:
 def create_default_agent(force_reload: bool = False) -> Any:
     """
     创建或获取缓存的默认 Agent（线程安全）
-    
+
     LangChain 的 ReAct Agent 本身是无状态的：
     - 状态（messages）在每次调用时传入
     - Agent 只负责推理和工具调用
     - 因此可以安全地在多线程间共享
     """
     global _CACHED_AGENT
-    
+
     # 双重检查锁定模式
     if _CACHED_AGENT is None or force_reload:
         with _AGENT_LOCK:
             if _CACHED_AGENT is None or force_reload:
                 _CACHED_AGENT = _build_agent(get_ai_config())
-    
+
     return _CACHED_AGENT
 
 

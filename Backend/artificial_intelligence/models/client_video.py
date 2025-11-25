@@ -72,6 +72,12 @@ class DashScopeVideoClient(BaseAPIClient):
         返回:
         - 包含视频 URL 和元数据的字典
         """
+        # 从模块变量读取自定义 negative_prompt（由提示词覆盖系统设置）
+        import sys
+        negative_prompt = ""
+        if hasattr(sys.modules.get('Backend.artificial_intelligence.models.client_video'), 'CUSTOM_NEGATIVE_PROMPT'):
+            negative_prompt = sys.modules['Backend.artificial_intelligence.models.client_video'].CUSTOM_NEGATIVE_PROMPT
+        
         # 提交异步任务
         rsp = VideoSynthesis.async_call(
             api_key=self.api_key,
@@ -81,7 +87,7 @@ class DashScopeVideoClient(BaseAPIClient):
             resolution=resolution,
             prompt_extend=prompt_extend,
             watermark=False,
-            negative_prompt="",
+            negative_prompt=negative_prompt,
         )
 
         if rsp.status_code != HTTPStatus.OK:

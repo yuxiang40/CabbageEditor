@@ -546,7 +546,26 @@ const retryMessage = async (index) => {
   messages.value.splice(index, 1);
 };
 
-window.receiveAIMessage = (data) => {
+// 将 file:// URL 转换为 data URL
+const convertFileUrlToDataUrl = async (fileUrl) => {
+  if (!fileUrl || !fileUrl.startsWith('file://')) {
+    return fileUrl;
+  }
+  
+  await waitWebChannel();
+  if (window.appService && typeof window.appService.read_local_file_as_base64 === 'function') {
+    try {
+      const dataUrl = await window.appService.read_local_file_as_base64(fileUrl);
+      return dataUrl || fileUrl; // 如果转换失败，返回原URL
+    } catch (error) {
+      console.error('转换文件URL失败:', error);
+      return fileUrl;
+    }
+  }
+  return fileUrl;
+};
+
+window.receiveAIMessage = async (data) => {
   try {
     let message = data;
     if (typeof data === 'string') {
@@ -579,7 +598,7 @@ window.receiveAIMessage = (data) => {
 
     // 解析 llm_content 显示消息
     if (message.llm_content && Array.isArray(message.llm_content)) {
-      message.llm_content.forEach(content => {
+      for (const content of message.llm_content) {
         if (content.role === 'assistant') {
           let textContent = "";
           let images = [];
@@ -587,7 +606,7 @@ window.receiveAIMessage = (data) => {
           let audios = [];
           
           if (content.part && Array.isArray(content.part)) {
-            content.part.forEach(part => {
+            for (const part of content.part) {
               if (part.content_type === 'text') {
                 textContent += part.content_text + "\n";
               } else if (part.content_type === 'image') {
@@ -596,17 +615,21 @@ window.receiveAIMessage = (data) => {
                   name: 'image'
                 });
               } else if (part.content_type === 'video') {
+                // 转换 file:// URL 为 data URL
+                const videoUrl = await convertFileUrlToDataUrl(part.content_url);
                 videos.push({
-                  url: part.content_url,
+                  url: videoUrl,
                   name: 'video'
                 });
               } else if (part.content_type === 'audio') {
+                // 转换 file:// URL 为 data URL
+                const audioUrl = await convertFileUrlToDataUrl(part.content_url);
                 audios.push({
-                  url: part.content_url,
+                  url: audioUrl,
                   name: 'audio'
                 });
               }
-            });
+            }
           }
           
           const msgObj = {
@@ -628,12 +651,12 @@ window.receiveAIMessage = (data) => {
           // 如果既没有文本也没有媒体内容，可能是空响应或纯指令
           if (!msgObj.text && !msgObj.imageData && !msgObj.images && !msgObj.videos && !msgObj.audios) {
              // 忽略空消息
-             return;
+             continue;
           }
 
           messages.value.push(msgObj);
         }
-      });
+      }
     } else {
        // 兼容旧格式或 fallback
        const msgObj = {
