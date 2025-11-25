@@ -15,6 +15,7 @@ from Backend.artificial_intelligence.tools.response_adapter import (
     build_success_result,
     build_error_result,
 )
+from Backend.local_storage.utils import get_media_store
 
 
 class SpeechInput(BaseModel):
@@ -72,6 +73,7 @@ def load_speech_tools(config: AIConfig):
 
     # 创建TTS客户端
     speech_client = create_speech_client(appid=appid, access_token=token)
+    store = get_media_store()
 
     def _text_to_speech(
         text: str,
@@ -138,12 +140,19 @@ def load_speech_tools(config: AIConfig):
                 poll_interval=poll_interval,
             )
 
-            # 构建 part
+            # 下载到本地
+            cloud_url = result.get("audio_url")
+            local_url = store.save_resource_from_url(
+                session_id="default",
+                url=cloud_url,
+                resource_type="audio",
+            )
+
+            # 构建 part，使用本地 URL
             part = build_part(
                 content_type="audio",
                 content_text=text,
-                content_url=result.get("audio_url"),
-                url_expire_time=result.get("url_expire_time"),
+                content_url=local_url,
                 parameter={
                     "duration": result.get("duration"),
                     "speech_type": voice_type,

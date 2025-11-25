@@ -19,6 +19,7 @@ from Backend.artificial_intelligence.tools.response_adapter import (
     build_success_result,
     build_error_result,
 )
+from Backend.local_storage.utils import get_media_store
 
 
 class VideoGenerationInput(BaseModel):
@@ -89,7 +90,7 @@ def load_video_tools(config: AIConfig) -> List[StructuredTool]:
         model=video_cfg.model or "wan2.2-i2v-flash",
         base_url=video_cfg.base_url,
     )
-    # media_store = get_media_store()
+    store = get_media_store()
 
     def _generate_video(
         prompt: str,
@@ -147,11 +148,19 @@ def load_video_tools(config: AIConfig) -> List[StructuredTool]:
                 poll_interval=5.0,
             )
 
-            # 构建 part
+            # 下载到本地
+            cloud_url = result.get("output", {}).get("video_url")
+            local_url = store.save_resource_from_url(
+                session_id="default",
+                url=cloud_url,
+                resource_type="video",
+            )
+
+            # 构建 part，使用本地 URL
             part = build_part(
                 content_type="video",
                 content_text=data.prompt,
-                content_url=result.get("output", {}).get("video_url"),
+                content_url=local_url,
                 parameter={
                     "resolution": data.resolution,
                 },

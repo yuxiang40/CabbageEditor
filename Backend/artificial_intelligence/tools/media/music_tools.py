@@ -19,6 +19,7 @@ from Backend.artificial_intelligence.tools.response_adapter import (
     build_success_result,
     build_error_result,
 )
+from Backend.local_storage.utils import get_media_store
 
 _DEFAULT_BASE_URL = "https://api.sunoapi.org"
 
@@ -88,6 +89,7 @@ def load_music_tools(config: AIConfig):
         return []
 
     client = SunoMusicClient(provider)
+    store = get_media_store()
 
     def _generate_bgm(
         prompt: str,
@@ -146,10 +148,17 @@ def load_music_tools(config: AIConfig):
                 if not audio_url:
                     continue
 
+                # 下载到本地
+                local_url = store.save_resource_from_url(
+                    session_id="default",
+                    url=audio_url,
+                    resource_type="audio",
+                )
+
                 part = build_part(
                     content_type="audio",
                     content_text=item.get("title") or data.prompt,
-                    content_url=audio_url,
+                    content_url=local_url,
                     parameter={
                         "duration": item.get("duration"),
                         "music_style": data.style,
