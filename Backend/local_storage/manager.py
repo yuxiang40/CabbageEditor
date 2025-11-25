@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Optional
 
 from .utils import mime_to_extension
-from .downloader import download_file
+from .downloader import download_file, download_file_async
 
 logger = logging.getLogger(__name__)
 
@@ -186,6 +186,109 @@ class MediaStore:
                 temp_filename = new_filename
             except Exception:
                 # 如果重命名失败，保持原文件
+                logger.warning("重命名文件失败，保留原名 %s", file_path)
+
+        final_mime = content_type or mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"
+        logger.info(f"资源已保存: {url} -> {file_path} ({final_mime})")
+
+        return file_path.absolute().as_uri()
+
+    async def save_resource_from_url_async(
+        self,
+        *,
+        session_id: str,
+        url: str,
+        resource_type: str,
+        original_name: Optional[str] = None,
+        timeout: int = 300,
+        retries: int = 2,
+        backoff_factor: float = 0.5,
+    ) -> str:
+        """
+        异步下载资源并保存，返回本地 file URL
+        """
+        ext = ".bin"
+        if original_name:
+            ext = Path(original_name).suffix or ext
+        elif "." in url.split("/")[-1]:
+            ext = Path(url.split("/")[-1]).suffix or ext
+
+        if ext == ".bin":
+            rt = (resource_type or "").lower()
+            if "video" in rt:
+                ext = ".mp4"
+            elif "audio" in rt:
+                ext = ".mp3"
+            elif "image" in rt or "img" in rt or "pic" in rt:
+                ext = ".png"
+
+        token = uuid.uuid4().hex[:12]
+        safe_name = "resource"
+        if original_name:
+            safe_name = Path(original_name).stem
+
+        temp_filename = f"{safe_name}_{token}{ext}"
+        safe_session = session_id or "default"
+        save_dir = self.root / safe_session
+        save_dir.mkdir(parents=True, exist_ok=True)
+        file_path = save_dir / temp_filename
+
+        _, headers = await download_file_async(
+            url, file_path, timeout=timeout, retries=retries, backoff_factor=backoff_factor
+        )
+
+        content_type = headers.get("Content-Type") or headers.get("content-type")
+        content_disp = headers.get("Content-Disposition") or headers.get(
+            "content-disposition"
+        )
+
+        real_ext = None
+        if content_disp:
+            def _parse_filename(cd: str) -> Optional[str]:
+                m = re.search(r"filename\*=(?P<val>[^;]+)", cd, flags=re.IGNORECASE)
+                if m:
+                    val = m.group("val").strip().strip('"')
+                    if "''" in val:
+                        val = val.split("''", 1)[1]
+                    try:
+                        val = urllib.parse.unquote(val)
+                    except Exception:
+                        pass
+                    return val
+                m2 = re.search(r'filename\s*=\s*"(?P<val>[^"]+)"', cd, flags=re.IGNORECASE)
+                if m2:
+                    return m2.group("val")
+                m3 = re.search(r'filename\s*=\s*(?P<val>[^;]+)', cd, flags=re.IGNORECASE)
+                if m3:
+                    return m3.group("val").strip().strip('"')
+                return None
+
+            server_name = _parse_filename(content_disp)
+            if server_name:
+                try:
+                    server_name = server_name.encode("latin-1").decode("utf-8")
+                except Exception:
+                    pass
+                server_ext = Path(server_name).suffix
+                if server_ext:
+                    real_ext = server_ext
+                safe_name = Path(server_name).stem or safe_name
+
+        if content_type and (not real_ext or real_ext == ".bin"):
+            mime = content_type.split(";")[0].strip()
+            real_ext = mime_to_extension(mime)
+
+        if not real_ext or real_ext == ".bin":
+            real_ext = ext
+
+        if real_ext != ext and real_ext != ".bin":
+            new_filename = f"{safe_name}_{token}{real_ext}"
+            new_path = save_dir / new_filename
+            try:
+                file_path.rename(new_path)
+                file_path = new_path
+                temp_filename = new_filename
+            except Exception:
                 logger.warning("重命名文件失败，保留原名 %s", file_path)
 
         final_mime = content_type or mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"

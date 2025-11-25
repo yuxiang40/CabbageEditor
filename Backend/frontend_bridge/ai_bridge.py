@@ -41,7 +41,7 @@ def _warmup_llm_connection() -> None:
             {"role": "system", "content": "预热：请忽略此消息。"},
             {"role": "user", "content": "ping"},
         ]
-        llm.invoke(warmup_prompt)
+        # llm.invoke(warmup_prompt)
         logger.debug("LLM warmup completed")
     except Exception as exc:
         logger.debug("LLM warmup skipped: %s", exc)
@@ -88,12 +88,13 @@ class AIService(QObject):
 
     async def _process_ai_message(self, ai_message: str) -> None:
         """协程：处理 AI 消息"""
+        msg_data: dict | None = None
+        token = None
         try:
             msg_data = json.loads(ai_message)
             payload = msg_data if isinstance(msg_data, dict) else {"message": msg_data}
 
             # 取出 token，确保不进入下游 API 结构
-            token = None
             if isinstance(payload, dict):
                 token = payload.pop("token", None) or token
                 meta_in = payload.get("metadata")
@@ -112,10 +113,10 @@ class AIService(QObject):
             try:
                 result_obj = json.loads(result)
                 # 异步处理输出 payload
-                result_obj = payload_processor.process_output_payload(result_obj)
+                result_obj = await payload_processor.process_output_payload(result_obj)
                 print("AI 处理后响应：", result_obj)
             except Exception as e:
-                return ValueError(f"后处理错误：{e}")
+                raise ValueError(f"后处理错误：{e}") from e
             metadata = result_obj.get("metadata")
             if not isinstance(metadata, dict):
                 metadata = {}
@@ -131,7 +132,8 @@ class AIService(QObject):
             # 提取 metadata 以便透传
             metadata = {}
             if isinstance(msg_data, dict):
-                metadata = msg_data.get("metadata", {})
+                meta_in = msg_data.get("metadata", {})
+                metadata = meta_in if isinstance(meta_in, dict) else {}
 
             if token:
                 metadata["token"] = token
