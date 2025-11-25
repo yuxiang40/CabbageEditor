@@ -68,52 +68,55 @@
         </div>
 
         <div v-show="ActiveTab === 'Params'" class="p-4 space-y-4">
-          <div class="flex items-center justify-between space-x-4 mb-4">
-            <label class="text-write whitespace-nowrap">坐标：</label>
-            <label class="text-write">x</label>
+          <!-- 坐标部分 -->
+          <div class="flex items-center justify-between space-x-4 mb-4 bg-gray-800/50 p-3 rounded-lg border-l-4 border-green-600">
+            <label class="text-white font-medium whitespace-nowrap">坐标：</label>
+            <label class="text-red-400 font-bold">x</label>
             <input type="number" step="0.1" @change="UpdatePosition" @input="e => px = e.target.value"
-                   class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-                   :value="px"/>
-            <label class="text-write">y</label>
+                  class="w-20 p-2 text-center border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 bg-gray-700 text-white"
+                  :value="px"/>
+            <label class="text-blue-400 font-bold">y</label>
             <input type="number" step="0.1" @change="UpdatePosition" @input="e => py = e.target.value"
-                   class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-                   :value="py"/>
-            <label class="text-write">z</label>
+                  class="w-20 p-2 text-center border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 bg-gray-700 text-white"
+                  :value="py"/>
+            <label class="text-green-400 font-bold">z</label>
             <input type="number" step="0.1" @change="UpdatePosition" @input="e => pz = e.target.value"
-                   class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-                   :value="pz"/>
+                  class="w-20 p-2 text-center border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 bg-gray-700 text-white"
+                  :value="pz"/>
           </div>
 
-          <div class="flex items-center justify-between space-x-4 mb-4">
-            <label class="text-write whitespace-nowrap">旋转：</label>
-            <label class="text-write">x</label>
+          <!-- 旋转部分 -->
+          <div class="flex items-center justify-between space-x-4 mb-4 bg-gray-800/50 p-3 rounded-lg border-l-4 border-blue-600">
+            <label class="text-white font-medium whitespace-nowrap">旋转：</label>
+            <label class="text-red-400 font-bold">x</label>
             <input type="number" step="0.1" @change="UpdateRotation" @input="e => rx = e.target.value"
-                   class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-                   :value="rx"/>
-            <label class="text-write">y</label>
+                  class="w-20 p-2 text-center border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 bg-gray-700 text-white"
+                  :value="rx"/>
+            <label class="text-blue-400 font-bold">y</label>
             <input type="number" step="0.1" @change="UpdateRotation" @input="e => ry = e.target.value"
-                   class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-                   :value="ry"/>
-            <label class="text-write">z</label>
+                  class="w-20 p-2 text-center border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 bg-gray-700 text-white"
+                  :value="ry"/>
+            <label class="text-green-400 font-bold">z</label>
             <input type="number" step="0.1" @change="UpdateRotation" @input="e => rz = e.target.value"
-                   class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-                   :value="rz"/>
+                  class="w-20 p-2 text-center border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 bg-gray-700 text-white"
+                  :value="rz"/>
           </div>
 
-          <div class="flex items-center justify-between space-x-4 mb-4">
-            <label class="text-write whitespace-nowrap">缩放：</label>
-            <label class="text-write">x</label>
+          <!-- 缩放部分 -->
+          <div class="flex items-center justify-between space-x-4 mb-4 bg-gray-800/50 p-3 rounded-lg border-l-4 border-purple-600">
+            <label class="text-white font-medium whitespace-nowrap">缩放：</label>
+            <label class="text-red-400 font-bold">x</label>
             <input type="number" step="0.1" @change="UpdateScale" @input="e => sx = e.target.value"
-                   class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-                   :value="sx"/>
-            <label class="text-write">y</label>
+                  class="w-20 p-2 text-center border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 bg-gray-700 text-white"
+                  :value="sx"/>
+            <label class="text-blue-400 font-bold">y</label>
             <input type="number" step="0.1" @change="UpdateScale" @input="e => sy = e.target.value"
-                   class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-                   :value="sy"/>
-            <label class="text-write">z</label>
+                  class="w-20 p-2 text-center border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 bg-gray-700 text-white"
+                  :value="sy"/>
+            <label class="text-green-400 font-bold">z</label>
             <input type="number" step="0.1" @change="UpdateScale" @input="e => sz = e.target.value"
-                   class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-                   :value="sz"/>
+                  class="w-20 p-2 text-center border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400 bg-gray-700 text-white"
+                  :value="sz"/>
           </div>
         </div>
 
