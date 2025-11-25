@@ -112,10 +112,13 @@ class AIService(QObject):
             # 若有 token，仅在回传给前端时复用，用于本地匹配，不进入实际 AI 请求/响应格式
             try:
                 result_obj = json.loads(result)
-                # 异步处理输出 payload
-                result_obj = await payload_processor.process_output_payload(result_obj)
+                logger.info(f"[AI Bridge] AI 返回结果，开始后处理: {json.dumps(result_obj, ensure_ascii=False)[:500]}")
+                # 同步处理输出 payload（下载云端媒体资源）
+                result_obj = payload_processor.process_output_payload(result_obj)
+                logger.info(f"[AI Bridge] 后处理完成: {json.dumps(result_obj, ensure_ascii=False)[:500]}")
                 print("AI 处理后响应：", result_obj)
             except Exception as e:
+                logger.exception(f"[AI Bridge] 后处理错误：{e}")
                 raise ValueError(f"后处理错误：{e}") from e
             metadata = result_obj.get("metadata")
             if not isinstance(metadata, dict):

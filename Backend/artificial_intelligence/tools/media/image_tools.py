@@ -12,6 +12,7 @@ from Backend.artificial_intelligence.tools.response_adapter import (
     build_success_result,
     build_error_result,
 )
+from Backend.local_storage.utils import get_media_store
 
 
 class ImageGenerationInput(BaseModel):
@@ -74,7 +75,7 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
         model=image_cfg.model,
         base_url=image_cfg.base_url,
     )
-    # store = get_media_store()
+    store = get_media_store()
 
     def _generate(
         prompt: str,
@@ -92,7 +93,8 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
         print(prompt, aspect_ratio, product_url, scene_url)
 
         try:
-            image_url, mime_type = client.generate(
+            # 从云端生成图片，获取云端 URL
+            cloud_url, mime_type = client.generate(
                 prompt=data.prompt,
                 aspect_ratio=data.aspect_ratio,
                 store=None,
@@ -100,11 +102,18 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
                 scene_url=data.scene_url,
             )
 
-            # 构建 part
+            # 立即下载到本地，LLM 只能看到本地路径
+            local_url = store.save_resource_from_url(
+                session_id="default",  # TODO: 从上下文获取 session_id
+                url=cloud_url,
+                resource_type="image",
+            )
+
+            # 构建 part，使用本地 URL
             part = build_part(
                 content_type="image",
                 content_text=data.prompt,
-                content_url=image_url,
+                content_url=local_url,
                 parameter={
                     "resolution": data.aspect_ratio,
                     "text_type": "image_generation",
