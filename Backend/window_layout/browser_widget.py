@@ -33,10 +33,10 @@ class BrowserWidget(QWebEngineView):
         self._webchannel_ctx = setup_webchannel_for_view(
             self,
             self.central_manager,
-            register_services=True,
+            shared_services=self.Main_Window.shared_services,
             on_create_route=self.central_manager.create_dock,
             on_remove_route=self.central_manager.remove_dock,
-            on_message_to_dock=lambda name, data: self.central_manager.send_json_to_dock(name, data),
+            on_message_to_dock=self.central_manager.send_json_to_dock,
             on_command_to_main=self.handle_command_to_main,
         )
 

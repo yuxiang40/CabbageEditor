@@ -26,7 +26,7 @@ Response Adapter -> JSON Envelope.
         # Common mock setup if needed
         pass
 
-    @patch("Backend.artificial_intelligence.text_tools.get_chat_model")
+    @patch("Backend.artificial_intelligence.tools.text_tools.get_chat_model")
     @patch("Backend.artificial_intelligence.service.text.get_ai_config")
     def test_text_generation_flow(self, mock_get_config, mock_get_chat_model):
         """Test the full flow of text generation (Product Text)"""
