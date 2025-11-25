@@ -1,10 +1,16 @@
 """
 Agent 执行模块
 负责 Agent 的创建、运行和备用完成逻辑
+
+并发安全说明：
+- Agent 本身是无状态的（状态在 messages 中传递）
+- 使用 RLock 保护 Agent 创建过程
+- 支持多用户并发调用
 """
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Dict, List
 
 from langchain_core.messages import BaseMessage, SystemMessage
@@ -16,6 +22,7 @@ from Backend.artificial_intelligence.tools import load_tools
 
 
 _CACHED_AGENT: Any = None
+_AGENT_LOCK = threading.RLock()  # 保护 Agent 创建
 
 
 def _build_agent(config: AIConfig) -> Any:
@@ -37,10 +44,22 @@ def _build_agent(config: AIConfig) -> Any:
 
 
 def create_default_agent(force_reload: bool = False) -> Any:
-    """创建或获取缓存的默认 Agent"""
+    """
+    创建或获取缓存的默认 Agent（线程安全）
+    
+    LangChain 的 ReAct Agent 本身是无状态的：
+    - 状态（messages）在每次调用时传入
+    - Agent 只负责推理和工具调用
+    - 因此可以安全地在多线程间共享
+    """
     global _CACHED_AGENT
+    
+    # 双重检查锁定模式
     if _CACHED_AGENT is None or force_reload:
-        _CACHED_AGENT = _build_agent(get_ai_config())
+        with _AGENT_LOCK:
+            if _CACHED_AGENT is None or force_reload:
+                _CACHED_AGENT = _build_agent(get_ai_config())
+    
     return _CACHED_AGENT
 
 
