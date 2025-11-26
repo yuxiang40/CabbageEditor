@@ -18,6 +18,8 @@ from Backend.artificial_intelligence.service.common import (
     build_success_response,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def _parse_tool_parts(content: str) -> List[Dict[str, Any]]:
     """
@@ -38,7 +40,7 @@ def _parse_tool_parts(content: str) -> List[Dict[str, Any]]:
 
         # 2. 解析 JSON
         data = json.loads(clean_content.strip())
-        logging.debug(f"解析工具内容成功: {data}")
+        logger.debug(f"解析工具内容成功: {data}")
 
         # 3. 钻取: llm_content -> list -> part -> list
         if isinstance(data, dict):
@@ -53,7 +55,7 @@ def _parse_tool_parts(content: str) -> List[Dict[str, Any]]:
                                 if c_type in ["image", "audio", "video", "text"]:
                                     found_parts.append(p)
     except Exception as e:
-        logging.error(f"工具内容解析失败: {e} 内容: {content}")
+        logger.error(f"工具内容解析失败: {e} 内容: {content}")
     return found_parts
 
 
@@ -80,7 +82,7 @@ def _extract_text_parts(msg: AIMessage) -> List[Dict[str, Any]]:
                 "parameter": {},
             }
         )
-    logging.debug(f"提取文本部分: {parts}")
+    logger.debug(f"提取文本部分: {parts}")
     return parts
 
 
@@ -94,14 +96,15 @@ def handle_integrated_entrance(payload: Any) -> str:
     metadata = request_data.get("metadata", {})
 
     try:
-        logging.info(f"收到请求: {request_data}")
+        logger.info("收到 integrated 请求")
+        logger.debug(f"请求详情: {request_data}")
         llm_content = request_data.get("llm_content", [])
         if not isinstance(llm_content, list) or not llm_content:
             raise ValueError("llm_content 不能为空")
 
         # 运行 Agent
         result = process_chat_request(request_data)
-        logging.info(f"Agent 运行结果: {result}")
+        logger.debug(f"Agent 运行结果: {result}")
         messages: List[BaseMessage] = result["messages"]
         session_id = result["session_id"]
         pending_history = result["pending_history"]
@@ -116,7 +119,7 @@ def handle_integrated_entrance(payload: Any) -> str:
                 break
 
         relevant_messages = messages[start_index:]
-        logging.debug(f"相关消息: {relevant_messages}")
+        logger.debug(f"相关消息: {relevant_messages}")
 
         # --- 2. 核心处理逻辑 ---
         last_assistant_entry: Optional[Dict[str, Any]] = None
@@ -133,17 +136,17 @@ def handle_integrated_entrance(payload: Any) -> str:
                     }
                     llm_content_list.append(new_entry)
                     last_assistant_entry = new_entry
-                    logging.info(f"添加 AIMessage entry: {new_entry}")
+                    logger.debug(f"添加 AIMessage entry: {new_entry}")
 
             elif isinstance(msg, ToolMessage):
                 tool_parts = _parse_tool_parts(msg.content)
-                logging.info(f"解析 ToolMessage 得到 parts: {tool_parts}")
+                logger.debug(f"解析 ToolMessage 得到 parts: {tool_parts}")
                 for part in tool_parts:
                     c_type = part.get("content_type")
                     if c_type in ["image", "audio", "video"]:
                         if last_assistant_entry is not None:
                             last_assistant_entry["part"].append(part)
-                            logging.info(f"挂载媒体 part 到上一个 entry: {part}")
+                            logger.debug(f"挂载媒体 part 到上一个 entry: {part}")
                         else:
                             new_entry = {
                                 "role": "assistant",
@@ -153,7 +156,7 @@ def handle_integrated_entrance(payload: Any) -> str:
                             }
                             llm_content_list.append(new_entry)
                             last_assistant_entry = new_entry
-                            logging.info(f"新建媒体 entry: {new_entry}")
+                            logger.debug(f"新建媒体 entry: {new_entry}")
                     elif c_type == "text":
                         new_entry = {
                             "role": "assistant",
@@ -163,14 +166,14 @@ def handle_integrated_entrance(payload: Any) -> str:
                         }
                         llm_content_list.append(new_entry)
                         last_assistant_entry = new_entry
-                        logging.info(f"新建文本 entry: {new_entry}")
+                        logger.debug(f"新建文本 entry: {new_entry}")
 
         # --- Fallback 处理 ---
         if not llm_content_list:
-            logging.warning("llm_content_list 为空，进入 fallback 处理")
+            logger.warning("llm_content_list 为空，进入 fallback 处理")
             fallback_text = fallback_completion(pending_history)
             if not fallback_text:
-                logging.error("Agent 未返回有效响应，fallback 也失败")
+                logger.error("Agent 未返回有效响应，fallback 也失败")
                 raise ValueError("Agent 未返回有效响应")
 
             entry = {
@@ -187,7 +190,7 @@ def handle_integrated_entrance(payload: Any) -> str:
                 ],
             }
             llm_content_list.append(entry)
-            logging.info(f"添加 fallback entry: {entry}")
+            logger.debug(f"添加 fallback entry: {entry}")
 
         response = build_success_response(
             interface_type="integrated",
@@ -195,19 +198,20 @@ def handle_integrated_entrance(payload: Any) -> str:
             metadata=metadata,
             llm_content=llm_content_list,
         )
-        logging.info(f"返回成功响应: {response}")
+        logger.info("integrated 请求处理完成")
+        logger.debug(f"返回成功响应: {response}")
         return response
 
     except Exception as exc:
         session_id = request_data.get("session_id", "default")
-        logging.error(f"处理 integrated 入口异常: {exc}")
+        logger.error(f"处理 integrated 入口异常: {exc}")
         response = build_error_response(
             interface_type="integrated",
             session_id=session_id,
             metadata=metadata,
             exc=exc,
         )
-        logging.info(f"返回错误响应: {response}")
+        logger.debug(f"返回错误响应: {response}")
         return response
 
 

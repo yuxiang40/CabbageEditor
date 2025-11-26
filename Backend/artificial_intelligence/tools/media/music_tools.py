@@ -16,12 +16,13 @@ from pydantic import BaseModel, Field
 from Backend.artificial_intelligence.config.ai_config import AIConfig, ProviderConfig
 from Backend.artificial_intelligence.models.client_music import SunoMusicClient
 from Backend.artificial_intelligence.service.context import get_current_session
+from Backend.artificial_intelligence.service.file_registry import get_file_registry
+from Backend.artificial_intelligence.service.storage_adapter import get_storage_adapter
 from Backend.artificial_intelligence.tools.response_adapter import (
     build_part,
     build_success_result,
     build_error_result,
 )
-from Backend.local_storage.utils import get_media_store
 
 _DEFAULT_BASE_URL = "https://api.sunoapi.org"
 
@@ -104,7 +105,8 @@ def load_music_tools(config: AIConfig):
                 _MUSIC_CLIENT_CACHE = SunoMusicClient(provider)
 
     client = _MUSIC_CLIENT_CACHE
-    store = get_media_store()
+    file_registry = get_file_registry()
+    storage_adapter = get_storage_adapter()
 
     def _generate_bgm(
         prompt: str,
@@ -130,67 +132,128 @@ def load_music_tools(config: AIConfig):
                 interface_type="music"
             )
 
-        try:
+        # 异步返回模式（不等待结果）
+        if not data.wait:
+            try:
+                result = client.generate_music(
+                    prompt=data.prompt,
+                    style=data.style,
+                    model=data.model,
+                    wait=False,
+                    max_wait_seconds=data.max_wait_seconds,
+                    poll_interval=data.poll_interval,
+                )
+                part = build_part(
+                    content_type="text",
+                    content_text=f"任务已提交，ID: {result.get('task_id')}",
+                    parameter={
+                        "music_style": data.style,
+                    },
+                )
+                return build_success_result(
+                    parts=[part],
+                ).to_envelope(interface_type="music")
+            except Exception as e:
+                return build_error_result(error_message=str(e)).to_envelope(
+                    interface_type="music"
+                )
+
+        # 获取当前 session_id
+        session_id = get_current_session()
+
+        # 定义后台任务：调用 API 生成音乐 + 存储（可能返回多个音频）
+        # 返回格式：{"url": "主URL", "title": "...", ...} 或
+        #          {"url": "主URL", "extra_file_ids": [{"file_id": "...", "title": "...", ...}, ...]}
+        def task():
             result = client.generate_music(
                 prompt=data.prompt,
                 style=data.style,
                 model=data.model,
-                wait=data.wait,
+                wait=True,
                 max_wait_seconds=data.max_wait_seconds,
                 poll_interval=data.poll_interval,
             )
-        except Exception as e:
-            return build_error_result(error_message=str(e)).to_envelope(
-                interface_type="music"
+
+            # 处理结果，可能有多个音频
+            audio_items = []
+            if isinstance(result, list) and len(result) > 0:
+                for item in result:
+                    audio_url = item.get("audio_url")
+                    if audio_url:
+                        # 通过存储适配器保存
+                        local_url = storage_adapter.save_from_url(
+                            cloud_url=audio_url,
+                            session_id=session_id,
+                            resource_type="audio",
+                        )
+                        audio_items.append({
+                            "url": local_url,
+                            "title": item.get("title") or data.prompt,
+                            "duration": item.get("duration"),
+                            "image_url": item.get("image_url"),
+                        })
+
+            if not audio_items:
+                raise RuntimeError("未在结果中找到音频数据")
+
+            # 单个音频：直接返回 URL 字符串
+            if len(audio_items) == 1:
+                return audio_items[0]["url"]
+
+            # 多个音频：第一个作为主音频，其余注册为额外 file_id
+            primary = audio_items[0]
+            extra_file_ids = []
+
+            for extra_item in audio_items[1:]:
+                # 为每个额外音频创建一个简单任务，直接返回 URL
+                extra_url = extra_item["url"]
+                extra_fid = file_registry.submit(
+                    task_fn=lambda u=extra_url: u,
+                    resource_type="audio",
+                    session_id=session_id,
+                )
+                extra_file_ids.append({
+                    "file_id": extra_fid,
+                    "title": extra_item.get("title", ""),
+                    "duration": extra_item.get("duration"),
+                    "image_url": extra_item.get("image_url"),
+                })
+
+            return {
+                "url": primary["url"],
+                "title": primary.get("title", ""),
+                "duration": primary.get("duration"),
+                "image_url": primary.get("image_url"),
+                "extra_file_ids": extra_file_ids,
+            }
+
+        try:
+            # 提交任务到注册表，立即返回 file_id
+            file_id = file_registry.submit(
+                task_fn=task,
+                resource_type="audio",
+                session_id=session_id,
             )
 
-        # 异步返回
-        if not data.wait:
+            # 构建 part，使用 file_id（content_url 为 fileid://{id}，延迟解析）
+            # 多音频场景在 resolve 时会通过 extra_file_ids 递归展开
             part = build_part(
-                content_type="text",
-                content_text=f"任务已提交，ID: {result.get('task_id')}",
+                content_type="audio",
+                content_text=data.prompt,
+                file_id=file_id,
                 parameter={
                     "music_style": data.style,
                 },
             )
+
             return build_success_result(
                 parts=[part],
             ).to_envelope(interface_type="music")
 
-        # 同步返回结果
-        if isinstance(result, list) and len(result) > 0:
-            parts = []
-            for item in result:
-                audio_url = item.get("audio_url")
-                if not audio_url:
-                    continue
-
-                # 下载到本地
-                local_url = store.save_resource_from_url(
-                    session_id=get_current_session(),
-                    url=audio_url,
-                    resource_type="audio",
-                )
-
-                part = build_part(
-                    content_type="audio",
-                    content_text=item.get("title") or data.prompt,
-                    content_url=local_url,
-                    parameter={
-                        "duration": item.get("duration"),
-                        "music_style": data.style,
-                        "image_url": item.get("image_url"),
-                    },
-                )
-                parts.append(part)
-
-            return build_success_result(
-                parts=parts,
-            ).to_envelope(interface_type="music")
-
-        return build_error_result(error_message="未在结果中找到音频数据").to_envelope(
-            interface_type="music"
-        )
+        except Exception as e:
+            return build_error_result(error_message=str(e)).to_envelope(
+                interface_type="music"
+            )
 
     tool = StructuredTool(
         name="generate_bgm_music",

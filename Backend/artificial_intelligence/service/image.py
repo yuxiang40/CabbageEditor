@@ -15,6 +15,8 @@ from Backend.artificial_intelligence.service.common import (
     parse_tool_response,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def _extract_prompt_from_llm_content(data: Dict[str, Any]) -> str:
     llm_content = data.get("llm_content")
@@ -25,7 +27,7 @@ def _extract_prompt_from_llm_content(data: Dict[str, Any]) -> str:
     prompt = "".join(
         p.get("content_text", "") for p in parts if p.get("content_type") == "text"
     ).strip()
-    logging.debug(f"提取到 prompt: {prompt}")
+    logger.debug(f"提取到 prompt: {prompt}")
     return prompt
 
 
@@ -78,7 +80,7 @@ def _extract_images(request_data: Dict[str, Any]) -> Dict[str, str | None]:
         else:
             break
 
-    logging.debug(f"图片分类结果: product_url={product_url}, scene_url={scene_url}")
+    logger.debug(f"图片分类结果: product_url={product_url}, scene_url={scene_url}")
     return {"product_url": product_url, "scene_url": scene_url}
 
 
@@ -88,7 +90,7 @@ def handle_image_generation(payload: Any) -> str:
     session_id = request_data.get("session_id") or "default"
     metadata = request_data.get("metadata", {})
     try:
-        logging.info(f"收到图像生成请求: {request_data}")
+        logger.debug(f"收到图像生成请求: {request_data}")
         prompt = _extract_prompt_from_llm_content(request_data)
         if not prompt:
             raise ValueError("缺少图像生成的 prompt")
@@ -108,7 +110,7 @@ def handle_image_generation(payload: Any) -> str:
         images = _extract_images(request_data)
         product_url = images["product_url"]
         scene_url = images["scene_url"]
-        logging.info(f"提取到图片: product_url={product_url}, scene_url={scene_url}")
+        logger.debug(f"提取到图片: product_url={product_url}, scene_url={scene_url}")
 
         # 提取参数：图生图时忽略 aspect_ratio
         aspect_ratio = "1:1"
@@ -120,10 +122,10 @@ def handle_image_generation(payload: Any) -> str:
                 res = extract_parameter(request_data, "resolution")
                 if res:
                     aspect_ratio = res
-        logging.info(f"使用 aspect_ratio: {aspect_ratio}")
+        logger.debug(f"使用 aspect_ratio: {aspect_ratio}")
 
         with session_context(session_id) as sid:
-            logging.info(f"进入 session_context: {sid}")
+            logger.debug(f"进入 session_context: {sid}")
             result_json = image_tool.func(
                 prompt=prompt,
                 aspect_ratio=aspect_ratio,
@@ -131,22 +133,22 @@ def handle_image_generation(payload: Any) -> str:
                 scene_url=scene_url,
             )
             session_id = sid  # 使用实际上下文 session
-        logging.info(f"image_tool 返回: {result_json}")
+        logger.debug(f"image_tool 返回: {result_json}")
 
         # 解析 Tool 返回的 Envelope JSON
         tool_envelope = parse_tool_response(result_json)
-        logging.debug(f"解析 tool_envelope: {tool_envelope}")
+        logger.debug(f"解析 tool_envelope: {tool_envelope}")
 
         # 检查错误
         if tool_envelope.get("error_code", 0) != 0:
             error_msg = tool_envelope.get("status_info", "未知错误")
-            logging.error(f"图像生成失败: {error_msg}")
+            logger.error(f"图像生成失败: {error_msg}")
             raise RuntimeError(f"图像生成失败: {error_msg}")
 
         # 提取 llm_content
         llm_content = tool_envelope.get("llm_content", [])
         if not llm_content:
-            logging.error("图像生成未返回有效内容")
+            logger.error("图像生成未返回有效内容")
             raise RuntimeError("图像生成未返回有效内容")
 
         # 提取并清洗 parts
@@ -170,10 +172,10 @@ def handle_image_generation(payload: Any) -> str:
             # 移除 None 值字段
             cleaned_part = {k: v for k, v in cleaned_part.items() if v is not None}
             cleaned_parts.append(cleaned_part)
-        logging.debug(f"清洗后的 parts: {cleaned_parts}")
+        logger.debug(f"清洗后的 parts: {cleaned_parts}")
 
         if not cleaned_parts:
-            logging.error("图像生成未返回有效的图片部分")
+            logger.error("图像生成未返回有效的图片部分")
             raise RuntimeError("图像生成未返回有效的图片部分")
 
         return build_success_response(
@@ -183,7 +185,7 @@ def handle_image_generation(payload: Any) -> str:
             parts=cleaned_parts,
         )
     except Exception as exc:  # noqa: BLE001
-        logging.error(f"图像生成异常: {exc}")
+        logger.error(f"图像生成异常: {exc}")
         return build_error_response(
             interface_type="image",
             session_id=session_id,

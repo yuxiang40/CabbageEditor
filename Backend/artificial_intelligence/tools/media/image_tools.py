@@ -9,12 +9,13 @@ from pydantic import BaseModel, Field
 from Backend.artificial_intelligence.config.ai_config import AIConfig, MediaToolConfig
 from Backend.artificial_intelligence.models.client_image import LingyaImageClient
 from Backend.artificial_intelligence.service.context import get_current_session
+from Backend.artificial_intelligence.service.file_registry import get_file_registry
+from Backend.artificial_intelligence.service.storage_adapter import get_storage_adapter
 from Backend.artificial_intelligence.tools.response_adapter import (
     build_part,
     build_success_result,
     build_error_result,
 )
-from Backend.local_storage.utils import get_media_store
 
 
 # 客户端单例缓存（线程安全）
@@ -90,7 +91,8 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
                 )
 
     client = _IMAGE_CLIENT_CACHE
-    store = get_media_store()
+    file_registry = get_file_registry()
+    storage_adapter = get_storage_adapter()
 
     def _generate(
         prompt: str,
@@ -105,9 +107,13 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
             scene_url=scene_url,
         )
 
-        print(prompt, aspect_ratio, product_url, scene_url)
+        # print(prompt, aspect_ratio, product_url, scene_url)
 
-        try:
+        # 获取当前 session_id
+        session_id = get_current_session()
+
+        # 定义后台任务：调用 API 生成图片 + 存储
+        def task():
             # 从云端生成图片，获取云端 URL
             cloud_url, mime_type = client.generate(
                 prompt=data.prompt,
@@ -116,19 +122,26 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
                 product_url=data.product_url,
                 scene_url=data.scene_url,
             )
-
-            # 立即下载到本地，LLM 只能看到本地路径
-            local_url = store.save_resource_from_url(
-                session_id=get_current_session(),
-                url=cloud_url,
+            # 通过存储适配器保存（本地模式下载，云端模式直接返回）
+            return storage_adapter.save_from_url(
+                cloud_url=cloud_url,
+                session_id=session_id,
                 resource_type="image",
             )
 
-            # 构建 part，使用本地 URL
+        try:
+            # 提交任务到注册表，立即返回 file_id
+            file_id = file_registry.submit(
+                task_fn=task,
+                resource_type="image",
+                session_id=session_id,
+            )
+
+            # 构建 part，使用 file_id（content_url 延迟解析）
             part = build_part(
                 content_type="image",
                 content_text=data.prompt,
-                content_url=local_url,
+                file_id=file_id,
                 parameter={
                     "resolution": data.aspect_ratio,
                     "text_type": "image_generation",

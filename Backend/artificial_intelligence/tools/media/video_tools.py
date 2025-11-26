@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import threading
+import logging
 from typing import List, Optional
 
 from langchain_core.tools import StructuredTool
@@ -16,13 +17,15 @@ from Backend.artificial_intelligence.config.ai_config import AIConfig, MediaTool
 from Backend.artificial_intelligence.models.client_video import DashScopeVideoClient
 from Backend.artificial_intelligence.models.utils import resize_image_with_constraints
 from Backend.artificial_intelligence.service.context import get_current_session
+from Backend.artificial_intelligence.service.file_registry import get_file_registry
+from Backend.artificial_intelligence.service.storage_adapter import get_storage_adapter
 from Backend.artificial_intelligence.tools.response_adapter import (
     build_part,
     build_success_result,
     build_error_result,
 )
-from Backend.local_storage.utils import get_media_store
 
+logger = logging.getLogger(__name__)
 
 # 客户端单例缓存（线程安全）
 _VIDEO_CLIENT_CACHE: Optional[DashScopeVideoClient] = None
@@ -105,7 +108,8 @@ def load_video_tools(config: AIConfig) -> List[StructuredTool]:
                 )
 
     client = _VIDEO_CLIENT_CACHE
-    store = get_media_store()
+    file_registry = get_file_registry()
+    storage_adapter = get_storage_adapter()
 
     def _generate_video(
         prompt: str,
@@ -135,47 +139,60 @@ def load_video_tools(config: AIConfig) -> List[StructuredTool]:
             ).to_envelope(interface_type="video")
 
         # 准备图片 URL（直接使用，不做解析转换）
-        image_url = data.image_url
+        input_image_url = data.image_url
 
         # 如果是本地文件，尝试压缩以避免上传超时
-        if image_url.startswith("file://"):
+        if input_image_url.startswith("file://"):
             try:
-                local_path = image_url[7:]
+                local_path = input_image_url[7:]
                 if os.path.exists(local_path):
                     # 压缩图片 (限制最大边长 1280，兼顾质量和速度)
                     resized_path = resize_image_with_constraints(
                         local_path, max_size=1280
                     )
-                    image_url = f"file://{resized_path}"
+                    input_image_url = f"file://{resized_path}"
             except Exception as e:
-                import logging
+                logger.warning(f"图片压缩失败: {e}")
 
-                logging.getLogger(__name__).warning(f"图片压缩失败: {e}")
+        # 获取当前 session_id
+        session_id = get_current_session()
 
-        # 生成视频
-        try:
+        # 定义后台任务：调用 API 生成视频 + 存储
+        def task():
             result = client.generate_video_from_image(
                 prompt=data.prompt,
-                image_url=image_url,
+                image_url=input_image_url,
                 resolution=data.resolution,
                 prompt_extend=data.prompt_extend,
                 max_wait_seconds=600,
                 poll_interval=5.0,
             )
 
-            # 下载到本地
+            # 获取云端 URL
             cloud_url = result.get("output", {}).get("video_url")
-            local_url = store.save_resource_from_url(
-                session_id=get_current_session(),
-                url=cloud_url,
+            if not cloud_url:
+                raise RuntimeError("视频生成成功但未返回 URL")
+
+            # 通过存储适配器保存（本地模式下载，云端模式直接返回）
+            return storage_adapter.save_from_url(
+                cloud_url=cloud_url,
+                session_id=session_id,
                 resource_type="video",
             )
 
-            # 构建 part，使用本地 URL
+        try:
+            # 提交任务到注册表，立即返回 file_id
+            file_id = file_registry.submit(
+                task_fn=task,
+                resource_type="video",
+                session_id=session_id,
+            )
+
+            # 构建 part，使用 file_id（content_url 延迟解析）
             part = build_part(
                 content_type="video",
                 content_text=data.prompt,
-                content_url=local_url,
+                file_id=file_id,
                 parameter={
                     "resolution": data.resolution,
                 },
@@ -187,9 +204,7 @@ def load_video_tools(config: AIConfig) -> List[StructuredTool]:
             ).to_envelope(interface_type="video")
 
         except Exception as e:
-            import logging
-
-            logging.getLogger(__name__).error(f"视频生成失败: {e}", exc_info=True)
+            logger.error(f"视频生成失败: {e}", exc_info=True)
             return build_error_result(error_message=str(e)).to_envelope(
                 interface_type="video"
             )

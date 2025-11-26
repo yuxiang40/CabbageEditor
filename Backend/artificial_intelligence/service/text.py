@@ -17,6 +17,8 @@ from Backend.artificial_intelligence.service.common import (
     parse_tool_response,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def _extract_instruction(parts: List[Dict[str, Any]]) -> str:
     """从 content 列表中提取文本内容。"""
@@ -25,7 +27,7 @@ def _extract_instruction(parts: List[Dict[str, Any]]) -> str:
         if item.get("type") == "text":
             instruction += item.get("text", "") + "\n"
     result = instruction.strip()
-    logging.debug(f"提取到 instruction: {result}")
+    logger.debug(f"提取到 instruction: {result}")
     return result
 
 
@@ -38,7 +40,7 @@ def _extract_prompt_from_llm_content(data: Dict[str, Any]) -> str:
     prompt = "\n".join(
         p.get("content_text", "") for p in parts if p.get("content_type") == "text"
     ).strip()
-    logging.debug(f"提取到 prompt: {prompt}")
+    logger.debug(f"提取到 prompt: {prompt}")
     return prompt
 
 
@@ -48,7 +50,7 @@ def handle_text_generation(payload: Any) -> str:
     metadata = request_data.get("metadata", {})
     session_id = request_data.get("session_id", default_session_id())
     try:
-        logging.info(f"收到文本生成请求: {request_data}")
+        logger.debug(f"收到文本生成请求: {request_data}")
         text_type = extract_parameter(request_data, "text_type", "product")
         if text_type not in ["product", "marketing", "creative"]:
             raise ValueError(f"不支持的文案类型: {text_type}")
@@ -91,28 +93,28 @@ def handle_text_generation(payload: Any) -> str:
                 tool_params["platform"] = platform
             if tone:
                 tool_params["tone"] = tone
-        logging.info(f"text_tool 参数: {tool_params}")
+        logger.debug(f"text_tool 参数: {tool_params}")
 
         with session_context(session_id) as sid:
-            logging.info(f"进入 session_context: {sid}")
+            logger.debug(f"进入 session_context: {sid}")
             result_json = text_tool.func(**tool_params)
             session_id = sid
-        logging.info(f"text_tool 返回: {result_json}")
+        logger.debug(f"text_tool 返回: {result_json}")
 
         # 解析 Tool 返回的 Envelope JSON
         tool_envelope = parse_tool_response(result_json)
-        logging.debug(f"解析 tool_envelope: {tool_envelope}")
+        logger.debug(f"解析 tool_envelope: {tool_envelope}")
 
         # 检查错误
         if tool_envelope.get("error_code", 0) != 0:
             error_msg = tool_envelope.get("status_info", "未知错误")
-            logging.error(f"文案生成失败: {error_msg}")
+            logger.error(f"文案生成失败: {error_msg}")
             raise RuntimeError(f"文案生成失败: {error_msg}")
 
         # 提取 llm_content
         llm_content = tool_envelope.get("llm_content", [])
         if not llm_content:
-            logging.error("文案生成未返回有效内容")
+            logger.error("文案生成未返回有效内容")
             raise RuntimeError("文案生成未返回有效内容")
 
         # 提取并清洗 parts
@@ -135,10 +137,10 @@ def handle_text_generation(payload: Any) -> str:
             # 移除 None 值字段
             cleaned_part = {k: v for k, v in cleaned_part.items() if v is not None}
             cleaned_parts.append(cleaned_part)
-        logging.debug(f"清洗后的 parts: {cleaned_parts}")
+        logger.debug(f"清洗后的 parts: {cleaned_parts}")
 
         if not cleaned_parts:
-            logging.error("文案生成未返回有效的文本部分")
+            logger.error("文案生成未返回有效的文本部分")
             raise RuntimeError("文案生成未返回有效的文本部分")
 
         return build_success_response(
@@ -148,7 +150,7 @@ def handle_text_generation(payload: Any) -> str:
             parts=cleaned_parts,
         )
     except Exception as exc:  # noqa: BLE001
-        logging.error(f"文本生成异常: {exc}")
+        logger.error(f"文本生成异常: {exc}")
         return build_error_response(
             interface_type="text",
             session_id=session_id,
