@@ -48,7 +48,7 @@ AI_SETTINGS: Dict[str, Any] = {
         "chat": {
             "provider": "siliconflow",
             "model": "deepseek-ai/DeepSeek-V3.2-Exp",
-            "temperature": 0.2,
+            "temperature": 0.95,
             "request_timeout": 60,
             "system_prompt": DEFAULT_SYSTEM_PROMPT,
         },

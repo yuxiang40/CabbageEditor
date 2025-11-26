@@ -1,5 +1,9 @@
 from typing import Any, Dict
+import logging
+
 from .utils import get_media_store
+
+logger = logging.getLogger(__name__)
 
 
 def process_input_payload(payload: Dict[str, Any]):
@@ -24,24 +28,9 @@ def process_input_payload(payload: Dict[str, Any]):
 
 def process_output_payload(payload: Dict[str, Any]):
     """
-    后处理输出 Payload：下载云端媒体资源并替换为本地 file:// URL
+    后处理输出 Payload
+    
+    注意：媒体资源的下载已在工具层完成，此处仅做必要的后处理。
     """
-    store = get_media_store()
-    session_id = payload.get("session_id", "default")
-    if "llm_content" in payload and isinstance(payload["llm_content"], list):
-        for content in payload["llm_content"]:
-            if "part" in content and isinstance(content["part"], list):
-                for part in content["part"]:
-                    c_type = part.get("content_type")
-                    url = part.get("content_url", "")
-                    if c_type in ["image", "video", "audio"] and url.startswith("http"):
-                        local_resource_url = store.save_resource_from_url(
-                            session_id=session_id,
-                            url=url,
-                            resource_type=c_type,
-                        )
-
-                        part["content_url"] = local_resource_url
-                        print(local_resource_url)
-
+    # 目前无需额外处理，直接返回
     return payload

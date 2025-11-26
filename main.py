@@ -53,10 +53,13 @@ def main():
 
         host = os.environ.get("SERVER_HOST", "0.0.0.0")
         port = os.environ.get("SERVER_PORT", "20100")
+        workers = int(os.environ.get("SERVER_WORKERS", "4"))
+        threads = int(os.environ.get("SERVER_THREADS", "2"))
 
         print(f"Starting server at {host}:{port}")
+        print(f"Workers: {workers}, Threads per worker: {threads}")
 
-        # 使用 Gunicorn（生产环境）
+        # 使用 Gunicorn（生产环境）- 推荐 gthread worker 支持线程
         try:
             from gunicorn.app.base import BaseApplication
 
@@ -75,15 +78,21 @@ def main():
 
             options = {
                 "bind": f"{host}:{port}",
-                "workers": 4,
+                "workers": workers,
+                "threads": threads,  # 每个 worker 的线程数
+                "worker_class": "gthread",  # 使用 gthread 支持多线程
                 "timeout": 120,
+                "keepalive": 5,
                 "accesslog": "-",
                 "errorlog": "-",
+                "preload_app": True,  # 预加载应用，共享 Agent 缓存
             }
+            print(f"Using Gunicorn with gthread worker (total capacity: {workers * threads} concurrent requests)")
             StandaloneApplication(app, options).run()
         except ImportError:
-            # 回退到 Flask 开发服务器
-            app.run(host=host, port=port, debug=False)
+            print("Warning: Gunicorn not available, using Flask dev server (NOT recommended for production)")
+            # 回退到 Flask 开发服务器（带 threaded 支持）
+            app.run(host=host, port=int(port), debug=False, threaded=True)
 
     elif app_mode == "client":
         # 客户端模式：启动 Qt 桌面应用

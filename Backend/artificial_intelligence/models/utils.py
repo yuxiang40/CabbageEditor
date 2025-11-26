@@ -6,10 +6,15 @@ Models 模块通用工具集
 from __future__ import annotations
 
 import time
+import logging
+import base64
+import mimetypes
+
+from urllib.request import url2pathname
+from urllib.parse import urlparse
 from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, TypeVar, Tuple, Optional
-import logging
 
 from PIL import Image
 
@@ -99,6 +104,38 @@ def resize_image_with_constraints(
     return str(output_path)
 
 
+def file_url_to_data_uri(file_url):
+    """
+    如果输入是 file:// URL，则转换为 Data URI (base64)；
+    否则（如 http:// 或普通路径）原样返回输入。
+    """
+    # 1. 解析 URL
+    parsed = urlparse(file_url)
+
+    # [新增判定] 如果协议不是 file (例如 http, https, 或无协议头)，直接返回原字符串
+    if parsed.scheme != "file":
+        return file_url
+
+    # 2. 转换为本地系统路径
+    file_path = url2pathname(parsed.path)
+
+    try:
+        # 3. 自动判断 MIME 类型
+        mime_type, _ = mimetypes.guess_type(file_path)
+        if not mime_type:
+            mime_type = "application/octet-stream"
+
+        # 4. 读取并编码
+        with open(file_path, "rb") as f:
+            base64_data = base64.b64encode(f.read()).decode("utf-8")
+            return f"data:{mime_type};base64,{base64_data}"
+
+    except (FileNotFoundError, PermissionError):
+        # 可选：如果文件不存在或无权读取，也可选择原样返回或抛出异常
+        # 这里保持原样返回作为一种容错策略，或者你可以 raise
+        return file_url
+
+
 # ========== 重试工具 ==========
 
 
@@ -184,6 +221,7 @@ class TaskPoller:
         self.interval = interval
         self.timeout = timeout
         self.verbose = verbose
+        self.logger = logging.getLogger(__name__)
 
     def poll(
         self,
@@ -208,9 +246,8 @@ class TaskPoller:
             RuntimeError: 任务失败
         """
         if self.verbose:
-            print(f"\n[INFO] 开始轮询任务: {task_id}")
-            print(f"   轮询间隔: {self.interval}秒")
-            print(f"   超时时间: {self.timeout}秒")
+            self.logger.info(f"开始轮询任务: {task_id}")
+            self.logger.debug(f"轮询间隔: {self.interval}秒, 超时时间: {self.timeout}秒")
 
         start_time = time.time()
         attempts = 0
@@ -230,16 +267,16 @@ class TaskPoller:
                 # 为了稳健性，如果是网络错误等，应该重试。
                 # 这里简单处理：如果 check_status 抛出异常，视为查询失败，继续轮询
                 if self.verbose:
-                    print(f"[WARN] 查询状态异常: {e}，继续轮询...")
+                    self.logger.warning(f"查询状态异常: {e}，继续轮询...")
                 time.sleep(self.interval)
                 continue
 
             if self.verbose:
-                self._print_progress(attempts, elapsed, status)
+                self._log_progress(attempts, elapsed, status)
 
             if status == "SUCCEEDED":
                 if self.verbose:
-                    print("\n[SUCCESS] 任务完成！")
+                    self.logger.info("任务完成！")
                 return result
 
             elif status == "FAILED":
@@ -251,24 +288,13 @@ class TaskPoller:
 
             else:
                 if self.verbose:
-                    print(f"[WARN] 警告: 未知任务状态 '{status}'，继续轮询...")
+                    self.logger.warning(f"警告: 未知任务状态 '{status}'，继续轮询...")
                 time.sleep(self.interval)
 
-    def _print_progress(self, attempts: int, elapsed: float, status: str) -> None:
+    def _log_progress(self, attempts: int, elapsed: float, status: str) -> None:
         """打印轮询进度"""
-        status_icons = {
-            "PENDING": "[WAIT]",
-            "RUNNING": "[RUN]",
-            "PROCESSING": "[PROC]",
-            "SUCCEEDED": "[OK]",
-            "FAILED": "[FAIL]",
-        }
-        icon = status_icons.get(status, "[?]")
-
-        print(
-            f"\r   {icon} 第 {attempts} 次查询 | " f"已等待 {elapsed:.1f}秒 | " f"状态: {status} ",
-            end="",
-            flush=True,
+        self.logger.debug(
+            f"第 {attempts} 次查询 | 已等待 {elapsed:.1f}秒 | 状态: {status}"
         )
 
 
@@ -277,4 +303,5 @@ __all__ = [
     "resize_image_with_constraints",
     "retry_operation",
     "TaskPoller",
+    "file_url_to_data_uri",
 ]

@@ -8,10 +8,13 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import Dict, Any, Tuple, Optional
 from dashscope import VideoSynthesis
-import dashscope
 
 from Backend.artificial_intelligence.config.ai_config import ProviderConfig
-from Backend.artificial_intelligence.models.utils import retry_operation, TaskPoller, BaseAPIClient
+from Backend.artificial_intelligence.models.utils import (
+    retry_operation,
+    TaskPoller,
+    BaseAPIClient,
+)
 
 
 class DashScopeVideoClient(BaseAPIClient):
@@ -26,6 +29,7 @@ class DashScopeVideoClient(BaseAPIClient):
         provider: ProviderConfig,
         model: str = "wan2.2-i2v-flash",
         base_url: str | None = None,
+        negative_prompt: str = "",
     ):
         """
         初始化视频生成客户端
@@ -34,15 +38,15 @@ class DashScopeVideoClient(BaseAPIClient):
         - provider: 提供商配置（包含 API Key）
         - model: 模型名称
         - base_url: API 基础 URL（可选）
+        - negative_prompt: 负面提示词（可选）
         """
         super().__init__(provider, base_url)
         self.model = model
-
-        # 设置 DashScope API 基础 URL
-        if self.base_url:
-            dashscope.base_http_api_url = self.base_url
-        else:
-            dashscope.base_http_api_url = "https://dashscope.aliyuncs.com/api/v1"
+        self.negative_prompt = negative_prompt
+        # 保存 dashscope_base_url 但不修改全局变量，在请求时使用
+        self._dashscope_base_url = (
+            self.base_url or "https://dashscope.aliyuncs.com/api/v1"
+        )
 
     @retry_operation(max_retries=3)
     def generate_video_from_image(
@@ -72,6 +76,9 @@ class DashScopeVideoClient(BaseAPIClient):
         返回:
         - 包含视频 URL 和元数据的字典
         """
+        # 使用实例属性 negative_prompt，避免全局状态
+        negative_prompt = self.negative_prompt
+
         # 提交异步任务
         rsp = VideoSynthesis.async_call(
             api_key=self.api_key,
@@ -81,7 +88,7 @@ class DashScopeVideoClient(BaseAPIClient):
             resolution=resolution,
             prompt_extend=prompt_extend,
             watermark=False,
-            negative_prompt="",
+            negative_prompt=negative_prompt,
         )
 
         if rsp.status_code != HTTPStatus.OK:

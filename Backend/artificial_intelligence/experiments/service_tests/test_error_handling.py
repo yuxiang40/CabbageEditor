@@ -68,7 +68,7 @@ class TestServiceErrorHandling(unittest.TestCase):
 
         print(f"\n[{expected_interface_type}] Error Structure Valid: {data['status_info']}")
 
-    @patch("Backend.artificial_intelligence.tools.text.load_text_tools")
+    @patch("Backend.artificial_intelligence.tools.text_tools.load_text_tools")
     @patch("Backend.artificial_intelligence.service.text.get_ai_config")
     def test_text_generation_missing_content(self, mock_get_config, mock_load_tools):
         """测试文本生成缺少内容时的错误处理"""

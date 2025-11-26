@@ -2,7 +2,9 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, QRect, QTimer, QPoint
 from PySide6.QtWidgets import QMainWindow, QWidget
-
+from Backend.frontend_bridge import (
+    SceneService, AIService, ScriptingService, ProjectService, AppService
+)
 
 # 常量兼容（避免分析器对 Qt 枚举解析问题）
 NO_DOCK = getattr(Qt, 'NoDockWidgetArea', 0)
@@ -59,6 +61,21 @@ class CustomWindow(QMainWindow):
         self._right_zone.setStyleSheet("background-color: rgba(0, 255, 255, 50);")
         self._right_zone.setAttribute(WA_TRANSPARENT)
         self._right_zone.hide()
+
+        # 实例化共享服务对象（单例）
+        self.scene_svc = SceneService(None)
+        self.ai_svc = AIService(None)
+        self.app_svc = AppService(None)
+        self.project_svc = ProjectService(self.scene_svc, None)
+        self.script_svc = ScriptingService(None)
+
+        self.shared_services = {
+            "sceneService": self.scene_svc,
+            "aiService": self.ai_svc,
+            "appService": self.app_svc,
+            "projectService": self.project_svc,
+            "scriptingService": self.script_svc,
+        }
 
     # 供 DockDragBridge/H5 调用的 API --------------------
     def set_dragging_dock(self, dock):

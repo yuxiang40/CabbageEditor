@@ -3,8 +3,10 @@ import sys
 import uuid
 import logging
 import random
+import threading
 from datetime import datetime
 from typing import Any, Dict
+from concurrent.futures import ThreadPoolExecutor
 
 from flask import Flask, request, jsonify, send_from_directory, Response
 from flask_cors import CORS
@@ -36,13 +38,27 @@ CORS(app, resources={r"/api/*": {"origins": "*"}})
 # 日志配置
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s",
+    format="%(asctime)s - %(levelname)s - [%(thread)d] %(message)s",
     handlers=[logging.FileHandler("app.log"), logging.StreamHandler()],
 )
 
 # 静态文件（用于本文件的图片生成 stub）
 STATIC_IMAGE_DIR = os.path.join(PROJECT_ROOT, "static", "images")
 os.makedirs(STATIC_IMAGE_DIR, exist_ok=True)
+
+# 线程池用于处理 AI 请求（限制并发数，避免资源耗尽）
+AI_EXECUTOR = ThreadPoolExecutor(
+    max_workers=int(os.getenv("AI_MAX_WORKERS", "10")),
+    thread_name_prefix="ai_worker"
+)
+
+# 请求统计（线程安全）
+_stats_lock = threading.Lock()
+_request_stats = {
+    "total_requests": 0,
+    "active_requests": 0,
+    "failed_requests": 0,
+}
 
 
 # ========================
@@ -135,7 +151,30 @@ def _public_ip_from_request() -> str:
 
 @app.get("/healthz")
 def healthz():
-    return jsonify({"status": "ok", "time": datetime.utcnow().isoformat() + "Z"})
+    with _stats_lock:
+        stats = dict(_request_stats)
+    return jsonify({
+        "status": "ok", 
+        "time": datetime.utcnow().isoformat() + "Z",
+        "ai_available": AI_AVAILABLE,
+        "stats": stats,
+    })
+
+
+def _track_request_start():
+    """记录请求开始"""
+    with _stats_lock:
+        _request_stats["total_requests"] += 1
+        _request_stats["active_requests"] += 1
+
+
+def _track_request_end(failed: bool = False):
+    """记录请求结束"""
+    with _stats_lock:
+        _request_stats["active_requests"] -= 1
+        if failed:
+            _request_stats["failed_requests"] += 1
+
 
 # ========================
 # 2) 基于现有 AI 服务的 HTTP 封装（如果可用）
@@ -147,28 +186,23 @@ def api_ai_message():
     if not AI_AVAILABLE:
         logging.error("[API: message] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法处理 message"}), 503
-
-    payload = {}
+    
+    _track_request_start()
     try:
         payload = request.get_json(silent=True) or {}
-        session_id = payload.get("session_id", "未知")
-        llm_content = payload.get("llm_content", [])
-
-        logging.info(
-            f"[API: message] session_id: {session_id} | "
-            f"消息条数: {len(llm_content)}"
-        )
-
+        
+        # 确保每个请求有唯一的 session_id（如果未提供）
+        if not payload.get("session_id"):
+            payload["session_id"] = str(uuid.uuid4())
+        
         # 使用统一的 handle_chat 接口（返回的是 JSON 字符串）
         logging.debug("[API: message] 调用 handle_integrated_entrance...")
         result_str = handle_integrated_entrance(payload)
-        logging.info(f"[API: message] 处理成功 | session_id: {session_id}")
+        _track_request_end()
         return Response(result_str, status=200, mimetype="application/json")
     except Exception as e:  # noqa: BLE001
-        logging.exception(
-            f"[API: message] 处理失败 | session_id: {payload.get('session_id', '未知')} | "
-            f"错误: {e}"
-        )
+        _track_request_end(failed=True)
+        logging.exception("/api/ai/message 失败: %s", e)
         return jsonify({"code": 500, "msg": f"服务器错误：{e}"}), 500
 
 
@@ -177,42 +211,61 @@ def api_ai_generate_image():
     if not AI_AVAILABLE:
         logging.error("[API: generate-image] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法生成图片"}), 503
-
-    payload = {}
+    
+    _track_request_start()
     try:
         payload = request.get_json(silent=True) or {}
-        session_id = payload.get("session_id", "未知")
-        llm_content = payload.get("llm_content", [])
+        if not payload.get("session_id"):
+            payload["session_id"] = str(uuid.uuid4())
+        result_str = handle_image_generation(payload)
+        _track_request_end()
+        return Response(result_str, status=200, mimetype="application/json")
+    except Exception as e:  # noqa: BLE001
+        _track_request_end(failed=True)
+        logging.exception("/api/ai/generate-image 失败: %s", e)
+        return jsonify({"code": 500, "msg": f"服务器错误：{e}"}), 500
 
         logging.info(
             f"[API: generate-image] session_id: {session_id} | "
             f"llm_content 条数: {len(llm_content)}"
         )
 
-        # 详细记录 llm_content 的结构（用于调试）
-        if llm_content:
-            for idx, content in enumerate(llm_content):
-                parts = content.get("part", [])
-                logging.debug(f"[API: generate-image] llm_content[{idx}] | part 条数: {len(parts)}")
-                for part_idx, part in enumerate(parts):
-                    content_type = part.get("content_type", "")
-                    content_text = part.get("content_text", "")[:50]  # 只记录前50字符
-                    content_url = part.get("content_url", "")
-                    if content_text or content_url:
-                        logging.debug(
-                            f"[API: generate-image]   part[{part_idx}] | type: {content_type} | "
-                            f"text: '{content_text}' | url: {'有' if content_url else '无'}"
-                        )
-
-        logging.debug("[API: generate-image] 调用 handle_image_generation...")
-        result_str = handle_image_generation(payload)
-        logging.info(f"[API: generate-image] 生成成功 | session_id: {session_id}")
+@app.post("/api/ai/upload-image")
+def api_ai_upload_image():
+    if not AI_AVAILABLE:
+        return jsonify({"code": 503, "msg": "AI 服务未加载，无法上传图片"}), 503
+    
+    _track_request_start()
+    try:
+        if "file" not in request.files:
+            _track_request_end(failed=True)
+            return jsonify({"code": 400, "msg": "缺少文件字段 'file' (multipart/form-data)"}), 400
+        f = request.files["file"]
+        import base64
+        data = base64.b64encode(f.read()).decode('utf-8')
+        category = request.form.get("category") or "product"
+        message = request.form.get("message") or ""
+        session_id = request.form.get("session_id") or str(uuid.uuid4())
+        
+        # 使用统一的 handle_integrated_entrance 接口格式
+        payload = {
+            "session_id": session_id,
+            "message": message,
+            "images": [
+                {
+                    "name": f.filename or "upload.bin",
+                    "type": category,
+                    "data": data
+                }
+            ]
+        }
+        
+        result_str = handle_integrated_entrance(payload)
+        _track_request_end()
         return Response(result_str, status=200, mimetype="application/json")
     except Exception as e:  # noqa: BLE001
-        logging.exception(
-            f"[API: generate-image] 生成失败 | session_id: {payload.get('session_id', '未知')} | "
-            f"错误: {e}"
-        )
+        _track_request_end(failed=True)
+        logging.exception("/api/ai/upload-image 失败: %s", e)
         return jsonify({"code": 500, "msg": f"服务器错误：{e}"}), 500
 
 
@@ -222,27 +275,18 @@ def api_ai_generate_video():
     if not AI_AVAILABLE:
         logging.error("[API: generate-video] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法生成视频"}), 503
-
-    payload = {}
+    
+    _track_request_start()
     try:
         payload = request.get_json(silent=True) or {}
-        session_id = payload.get("session_id", "未知")
-        llm_content = payload.get("llm_content", [])
-
-        logging.info(
-            f"[API: generate-video] session_id: {session_id} | "
-            f"llm_content 条数: {len(llm_content)}"
-        )
-
-        logging.debug("[API: generate-video] 调用 handle_video_generation...")
+        if not payload.get("session_id"):
+            payload["session_id"] = str(uuid.uuid4())
         result_str = handle_video_generation(payload)
-        logging.info(f"[API: generate-video] 生成成功 | session_id: {session_id}")
+        _track_request_end()
         return Response(result_str, status=200, mimetype="application/json")
     except Exception as e:  # noqa: BLE001
-        logging.exception(
-            f"[API: generate-video] 生成失败 | session_id: {payload.get('session_id', '未知')} | "
-            f"错误: {e}"
-        )
+        _track_request_end(failed=True)
+        logging.exception("/api/ai/generate-video 失败: %s", e)
         return jsonify({"code": 500, "msg": f"服务器错误：{e}"}), 500
 
 
@@ -252,27 +296,18 @@ def api_ai_generate_text():
     if not AI_AVAILABLE:
         logging.error("[API: generate-text] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法生成文案"}), 503
-
-    payload = {}
+    
+    _track_request_start()
     try:
         payload = request.get_json(silent=True) or {}
-        session_id = payload.get("session_id", "未知")
-        llm_content = payload.get("llm_content", [])
-
-        logging.info(
-            f"[API: generate-text] session_id: {session_id} | "
-            f"llm_content 条数: {len(llm_content)}"
-        )
-
-        logging.debug("[API: generate-text] 调用 handle_text_generation...")
+        if not payload.get("session_id"):
+            payload["session_id"] = str(uuid.uuid4())
         result_str = handle_text_generation(payload)
-        logging.info(f"[API: generate-text] 生成成功 | session_id: {session_id}")
+        _track_request_end()
         return Response(result_str, status=200, mimetype="application/json")
     except Exception as e:  # noqa: BLE001
-        logging.exception(
-            f"[API: generate-text] 生成失败 | session_id: {payload.get('session_id', '未知')} | "
-            f"错误: {e}"
-        )
+        _track_request_end(failed=True)
+        logging.exception("/api/ai/generate-text 失败: %s", e)
         return jsonify({"code": 500, "msg": f"服务器错误：{e}"}), 500
 
 
@@ -282,27 +317,18 @@ def api_ai_generate_speech():
     if not AI_AVAILABLE:
         logging.error("[API: generate-speech] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法生成语音"}), 503
-
-    payload = {}
+    
+    _track_request_start()
     try:
         payload = request.get_json(silent=True) or {}
-        session_id = payload.get("session_id", "未知")
-        llm_content = payload.get("llm_content", [])
-
-        logging.info(
-            f"[API: generate-speech] session_id: {session_id} | "
-            f"llm_content 条数: {len(llm_content)}"
-        )
-
-        logging.debug("[API: generate-speech] 调用 handle_speech_generation...")
+        if not payload.get("session_id"):
+            payload["session_id"] = str(uuid.uuid4())
         result_str = handle_speech_generation(payload)
-        logging.info(f"[API: generate-speech] 生成成功 | session_id: {session_id}")
+        _track_request_end()
         return Response(result_str, status=200, mimetype="application/json")
     except Exception as e:  # noqa: BLE001
-        logging.exception(
-            f"[API: generate-speech] 生成失败 | session_id: {payload.get('session_id', '未知')} | "
-            f"错误: {e}"
-        )
+        _track_request_end(failed=True)
+        logging.exception("/api/ai/generate-speech 失败: %s", e)
         return jsonify({"code": 500, "msg": f"服务器错误：{e}"}), 500
 
 
@@ -312,28 +338,42 @@ def api_ai_generate_music():
     if not AI_AVAILABLE:
         logging.error("[API: generate-music] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法生成音乐"}), 503
-
-    payload = {}
+    
+    _track_request_start()
     try:
         payload = request.get_json(silent=True) or {}
-        session_id = payload.get("session_id", "未知")
-        llm_content = payload.get("llm_content", [])
-
-        logging.info(
-            f"[API: generate-music] session_id: {session_id} | "
-            f"llm_content 条数: {len(llm_content)}"
-        )
-
-        logging.debug("[API: generate-music] 调用 handle_music_generation...")
+        if not payload.get("session_id"):
+            payload["session_id"] = str(uuid.uuid4())
         result_str = handle_music_generation(payload)
-        logging.info(f"[API: generate-music] 生成成功 | session_id: {session_id}")
+        _track_request_end()
         return Response(result_str, status=200, mimetype="application/json")
     except Exception as e:  # noqa: BLE001
-        logging.exception(
-            f"[API: generate-music] 生成失败 | session_id: {payload.get('session_id', '未知')} | "
-            f"错误: {e}"
-        )
+        _track_request_end(failed=True)
+        logging.exception("/api/ai/generate-music 失败: %s", e)
         return jsonify({"code": 500, "msg": f"服务器错误：{e}"}), 500
+
+
+@app.get("/api/stats")
+def api_stats():
+    """获取服务器统计信息"""
+    with _stats_lock:
+        stats = dict(_request_stats)
+    
+    # 获取会话存储统计
+    session_count = 0
+    try:
+        from Backend.artificial_intelligence.agent.conversation_store import get_conversation_store
+        session_count = get_conversation_store().get_session_count()
+    except Exception:
+        pass
+    
+    return jsonify({
+        "requests": stats,
+        "sessions": {
+            "active_count": session_count,
+        },
+        "ai_available": AI_AVAILABLE,
+    })
 
 
 if __name__ == "__main__":

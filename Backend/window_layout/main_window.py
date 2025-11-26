@@ -4,7 +4,7 @@ import sys
 from PySide6.QtCore import Qt, QPoint, QEvent
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QMainWindow, QApplication, QDockWidget, QWidget
+from PySide6.QtWidgets import QMainWindow, QApplication, QDockWidget
 from .browser_widget import BrowserWidget
 from .custom_window import CustomWindow
 from .render_widget import RenderWidget

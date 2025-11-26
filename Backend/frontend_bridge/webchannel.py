@@ -1,137 +1,143 @@
 from __future__ import annotations
 import typing as _t
 import logging
-import weakref
+
+# import weakref
+
+# from PySide6.QtCore import Qt
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineWidgets import QWebEngineView
-
 
 logger = logging.getLogger(__name__)
 
 
 class WebChannelContext:
-    def __init__(self, channel: QWebChannel, services=None) -> None:
+    def __init__(
+        self,
+        channel: QWebChannel,
+        services: dict | None = None,
+        connections: list = None,
+    ) -> None:
         self.channel = channel
         self.services = services or {}
+        self.connections = connections or []
 
 
 def setup_webchannel_for_view(
     view: QWebEngineView,
     central_manager,
     *,
-    register_services: bool = False,
+    shared_services: dict[str, object] | None = None,
+    # 回调函数保持不变
     on_create_route: _t.Callable | None = None,
     on_remove_route: _t.Callable | None = None,
     on_message_to_dock: _t.Callable[[str, str], None] | None = None,
     on_command_to_main: _t.Callable[[str, str], None] | None = None,
-    extra_objects=None,
+    extra_objects: dict[str, object] | None = None,
 ) -> WebChannelContext:
-    channel = QWebChannel()
 
-    services = {}
+    # 1. 每个页面必须拥有独立的 QWebChannel (这是 Qt 的要求)
+    if view.page().webChannel():
+        view.page().setWebChannel(None)
 
-    if register_services:
-        try:
-            from Backend.frontend_bridge import (
-                SceneService,
-                AIService,
-                ScriptingService,
-                ProjectService,
-                AppService,
-            )
-            scene_service = SceneService(None)
-            ai_service = AIService(None)
-            scripting_service = ScriptingService(None)
-            project_service = ProjectService(scene_service, None)
-            app_service = AppService(None)
+    channel = QWebChannel(view)
+    # logger.debug(f"[WebChannel] 为视图 {view} 创建新 Channel")
 
-            channel.registerObject("sceneService", scene_service)
-            channel.registerObject("aiService", ai_service)
-            channel.registerObject("scriptingService", scripting_service)
-            channel.registerObject("projectService", project_service)
-            channel.registerObject("appService", app_service)
-
-            # AppService -> UI 回调（优先使用传入回调，其次尝试 central_manager）
-            if on_create_route is not None:
-                app_service.create_route_requested.connect(on_create_route)
-            if on_remove_route is not None:
-                app_service.remove_route_requested.connect(on_remove_route)
-            if on_message_to_dock is not None:
-                app_service.message_to_dock_requested.connect(on_message_to_dock)
-            elif central_manager is not None and hasattr(central_manager, 'send_json_to_dock'):
-                # 使用弱引用避免 lambda 捕获 central_manager 导致引用泄漏
-                cm_ref = weakref.ref(central_manager)
-
-                def _send_to_dock(name, data, cm_ref=cm_ref):
-                    cm = cm_ref()
-                    if cm is not None:
-                        cm.send_json_to_dock(name, data)
-
-                app_service.message_to_dock_requested.connect(_send_to_dock)
-            if on_command_to_main is not None:
-                app_service.command_to_main_requested.connect(on_command_to_main)
-
-            services = {
-                "sceneService": scene_service,
-                "aiService": ai_service,
-                "scriptingService": scripting_service,
-                "projectService": project_service,
-                "appService": app_service,
-            }
-        except Exception as e:
-            logger.exception("注册服务对象失败: %s", e)
-
-    # 注册自定义对象（如 DockBridge）
+    # 2. 准备要注册的服务集合
+    # 将传入的 共享服务 和 额外对象 合并处理
+    final_services = {}
+    if shared_services:
+        final_services.update(shared_services)
     if extra_objects:
-        for name, obj in extra_objects.items():
+        final_services.update(extra_objects)
+
+    # 3. 批量注册对象到 Channel
+    # 注意：同一个 Python 对象可以注册给多个不同的 QWebChannel，这是安全的
+    registered_count = 0
+    for name, obj in final_services.items():
+        if obj:
             try:
                 channel.registerObject(name, obj)
+                registered_count += 1
             except Exception as e:
-                logger.exception("注册自定义对象 %s 失败: %s", name, e)
+                logger.error(f"[WebChannel] 注册对象 '{name}' 失败: {e}")
 
-    try:
-        view.page().setWebChannel(channel)
-    except Exception:
-        pass
+    logger.info(f"[WebChannel] 已注册 {registered_count} 个服务到当前页面")
 
-    return WebChannelContext(channel=channel, services=services)
+    active_connections = []
+
+    # 4. 处理 AppService 的信号绑定 (如果存在)
+    if "appService" in final_services:
+        app_service = final_services["appService"]
+
+        # 辅助函数：先断开旧的，再连新的
+        def safe_reconnect(signal, slot, name):
+            if not slot:
+                return
+            try:
+                # 尝试断开 (如果 slot 是 self.method，这里就能成功)
+                signal.disconnect(slot)
+            except (RuntimeError, TypeError):
+                # 之前没连过，或者连的是不同的对象，忽略
+                pass
+
+            try:
+                # 建立连接
+                signal.connect(slot)
+                # 记录下来：(信号, 槽)
+                active_connections.append((signal, slot))
+            except Exception as e:
+                logger.error(f"绑定 {name} 失败: {e}")
+
+        # 使用 safe_reconnect
+        safe_reconnect(
+            app_service.create_route_requested, on_create_route, "create_route"
+        )
+        safe_reconnect(
+            app_service.remove_route_requested, on_remove_route, "remove_route"
+        )
+        safe_reconnect(
+            app_service.command_to_main_requested, on_command_to_main, "command_to_main"
+        )
+
+        # 特殊处理 message_to_dock
+        # 如果调用者传了 lambda，这里依然会 warning，但至少能跑
+        if on_message_to_dock:
+            safe_reconnect(
+                app_service.message_to_dock_requested,
+                on_message_to_dock,
+                "message_to_dock",
+            )
+
+    view.page().setWebChannel(channel)
+    return WebChannelContext(channel=channel, services=final_services)
 
 
 def teardown_webchannel_for_view(view: QWebEngineView, ctx: WebChannelContext) -> None:
-    """解除绑定和清理：注销所有注册到 channel 的服务。"""
+    """彻底清理，防止 Global Service 引用泄漏和 Expect Troubles 错误"""
+    if not ctx:
+        return
+    # 1. 断开所有信号连接
+    for signal, slot in ctx.connections:
+        try:
+            signal.disconnect(slot)
+        except (RuntimeError, TypeError):
+            pass  # 已经断开了也没事
+
+    # 2. 清理 Channel
     try:
-        if ctx and ctx.services:
-            # 清理 AIService 的工作线程
-            ai_service = ctx.services.get('aiService')
-            if ai_service and hasattr(ai_service, 'cleanup'):
-                try:
-                    ai_service.cleanup()
-                except Exception:
-                    logger.exception("清理 AIService 失败")
-
-            # 断开 AppService 的信号连接
-            app_service = ctx.services.get('appService')
-            if app_service:
-                try:
-                    app_service.create_route_requested.disconnect()
-                    app_service.remove_route_requested.disconnect()
-                    app_service.message_to_dock_requested.disconnect()
-                    app_service.command_to_main_requested.disconnect()
-                except (RuntimeError, TypeError):
-                    pass
-
-            # 注销所有对象
-            if ctx.channel:
-                for obj in ctx.services.values():
-                    try:
-                        ctx.channel.deregisterObject(obj)
-                    except Exception:
-                        pass
+        if view and view.page():
+            view.page().setWebChannel(None)
     except Exception:
         pass
 
-    try:
-        if ctx and ctx.channel:
+    if ctx.channel:
+        try:
+            ctx.channel.deregisterObject(ctx.services.get("appService"))
             ctx.channel.deleteLater()
-    except Exception:
-        pass
+        except Exception:
+            pass
+
+    # 注意：不要在这里 disconnect app_service 的信号，
+    # 因为 disconnect() 不带参数会断开所有连接（包括其他窗口的连接）。
+    # 如果需要精细化断开，需要上层逻辑显式持有 connection 句柄。

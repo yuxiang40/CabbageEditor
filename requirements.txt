@@ -1,14 +1,16 @@
-langchain_core
 dashscope
+langchain_core
 
 # Data manipulation
 pandas
+tomli
 
 # GUI Framework
 PySide6
 
 # Computer Vision
 opencv-python
+Pillow
 
 # Cryptographic library
 cryptography
@@ -23,6 +25,3 @@ langchain
 langchain-openai
 langchain-mcp-adapters
 langsmith
-
-dashscope
-Pillow

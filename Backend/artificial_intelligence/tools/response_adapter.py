@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Dict, List
 
 from Backend.artificial_intelligence.service.context import get_current_session
+
+logger = logging.getLogger(__name__)
 
 # 定义上下文变量，用于在工具调用链中隐式传递配置
 _interface_type_ctx = ContextVar("interface_type", default=None)
@@ -36,15 +39,41 @@ def tool_context(interface_type: str | None = None, session_id: str | None = Non
             ctx.reset(token)
 
 
+# fileid:// URL scheme 前缀，用于标识待解析的 file_id
+FILEID_SCHEME = "fileid://"
+
+
 def build_part(
     *,
     content_type: str,
     content_text: str | None = None,
     content_url: str | None = None,
+    file_id: str | None = None,
     url_expire_time: int | None = None,
     parameter: Dict[str, Any] | None = None,
 ) -> Dict[str, Any]:
-    """构建单个 part 结构"""
+    """
+    构建单个 part 结构
+
+    参数:
+    - content_type: 内容类型（text/image/video/audio）
+    - content_text: 文本内容
+    - content_url: 媒体 URL（已解析的真实 URL）
+    - file_id: 内部文件 ID（用于延迟解析 URL，会编码为 fileid://{id} 格式存入 content_url）
+    - url_expire_time: URL 过期时间
+    - parameter: 额外参数
+
+    注意:
+    - content_url 和 file_id 互斥，不可同时传入
+    - 传入 file_id 时，会自动编码为 fileid://{id} 格式的 content_url
+    """
+    # 互斥检查：content_url 和 file_id 不可同时传入
+    if content_url is not None and file_id is not None:
+        raise ValueError(
+            "content_url and file_id are mutually exclusive. "
+            "Use content_url for resolved URLs, or file_id for deferred resolution."
+        )
+
     part: Dict[str, Any] = {
         "content_type": content_type,
     }
@@ -52,8 +81,13 @@ def build_part(
         part["content_text"] = content_text
     else:
         part["content_text"] = ""
-    if content_url is not None:
+
+    # file_id 编码为 fileid:// URL scheme
+    if file_id is not None:
+        part["content_url"] = f"{FILEID_SCHEME}{file_id}"
+    elif content_url is not None:
         part["content_url"] = content_url
+
     if url_expire_time is not None:
         part["url_expire_time"] = url_expire_time
     if parameter:
@@ -61,6 +95,104 @@ def build_part(
         if filtered_parameter:
             part["parameter"] = filtered_parameter
     return part
+
+
+def resolve_parts(parts: List[Dict[str, Any]], timeout: float = 600.0) -> List[Dict[str, Any]]:
+    """
+    解析 parts 中的 fileid:// URL，填充真实 content_url
+
+    参数:
+    - parts: part 列表
+    - timeout: 解析超时时间（秒）
+
+    返回:
+    - 解析后的 parts（多文件场景会展开为多个 part）
+
+    解析逻辑:
+    - 识别 content_url 以 fileid:// 开头的 part
+    - 调用 file_registry.resolve() 获取真实 URL
+    - 如果返回值包含 extra_file_ids，递归解析所有附加文件
+    """
+    from Backend.artificial_intelligence.service.file_registry import get_file_registry
+
+    registry = get_file_registry()
+    resolved_parts = []
+
+    for part in parts:
+        content_url = part.get("content_url", "")
+
+        # 检查是否为 fileid:// scheme
+        if not content_url.startswith(FILEID_SCHEME):
+            # 不是 fileid://，直接保留
+            resolved_parts.append(part)
+            continue
+
+        # 提取 file_id
+        file_id = content_url[len(FILEID_SCHEME):]
+
+        try:
+            result = registry.resolve(file_id, timeout=timeout)
+            logger.debug(f"解析 file_id {file_id} -> {result}")
+
+            # 处理多文件返回格式：{"url": "...", "extra_file_ids": [{"file_id": "...", ...}, ...]}
+            if isinstance(result, dict) and "extra_file_ids" in result:
+                # 主文件
+                part["content_url"] = result.get("url", "")
+                if "title" in result:
+                    part["content_text"] = result["title"]
+                # 更新 parameter 中的元数据
+                if "parameter" not in part:
+                    part["parameter"] = {}
+                for key in ("duration", "image_url"):
+                    if key in result:
+                        part["parameter"][key] = result[key]
+                resolved_parts.append(part)
+
+                # 递归解析附加文件
+                extra_file_ids = result.get("extra_file_ids", [])
+                for extra_info in extra_file_ids:
+                    extra_file_id = extra_info.get("file_id")
+                    if not extra_file_id:
+                        continue
+
+                    # 构建附加 part，使用 fileid:// scheme
+                    extra_part = {
+                        "content_type": part["content_type"],
+                        "content_text": extra_info.get("title", part.get("content_text", "")),
+                        "content_url": f"{FILEID_SCHEME}{extra_file_id}",
+                    }
+                    # 复制基础 parameter 并更新元数据
+                    if "parameter" in part:
+                        extra_part["parameter"] = {**part["parameter"]}
+                    else:
+                        extra_part["parameter"] = {}
+                    for key in ("duration", "image_url"):
+                        if key in extra_info:
+                            extra_part["parameter"][key] = extra_info[key]
+
+                    # 递归解析此附加 part
+                    resolved_extra = resolve_parts([extra_part], timeout=timeout)
+                    resolved_parts.extend(resolved_extra)
+
+            elif isinstance(result, str):
+                # 单个 URL 字符串
+                part["content_url"] = result
+                resolved_parts.append(part)
+            else:
+                # 其他 dict 格式（无 extra_file_ids）
+                part["content_url"] = result.get("url", "") if isinstance(result, dict) else str(result)
+                resolved_parts.append(part)
+
+        except Exception as e:
+            logger.error(f"解析 file_id {file_id} 失败: {e}")
+            # 解析失败时，清空 URL 并在 parameter 中记录错误
+            part["content_url"] = ""
+            if "parameter" not in part:
+                part["parameter"] = {}
+            part["parameter"]["_resolve_error"] = str(e)
+            resolved_parts.append(part)
+
+    return resolved_parts
 
 
 class ToolResult:
@@ -78,17 +210,44 @@ class ToolResult:
         self.metadata = metadata or {}
         self.error_code = error_code
         self.status_info = status_info
+        self._resolved = False
+
+    def resolve(self, timeout: float = 600.0) -> "ToolResult":
+        """
+        解析所有 parts 中的 file_id，填充 content_url
+
+        参数:
+        - timeout: 解析超时时间（秒）
+
+        返回:
+        - self（支持链式调用）
+        """
+        if not self._resolved:
+            self.parts = resolve_parts(self.parts, timeout=timeout)
+            self._resolved = True
+        return self
 
     def to_dict(
         self,
         interface_type: str | None = None,
         session_id: str | None = None,
         role: str = "tools",
+        auto_resolve: bool = True,
     ) -> Dict[str, Any]:
         """
         转换为字典对象（不进行 JSON 序列化）。
         优先使用上下文中的值，其次使用传入参数。
+
+        参数:
+        - interface_type: 接口类型
+        - session_id: 会话 ID
+        - role: 角色
+        - auto_resolve: 是否自动解析 file_id（默认 True）
         """
+        # 自动解析 file_id
+        if auto_resolve and not self._resolved:
+            self.resolve()
+
         # 1. 确定 interface_type
         # 优先使用 Context (Agent 强制覆盖)，其次是参数 (工具默认)，最后报错
         final_interface_type = _interface_type_ctx.get() or interface_type
@@ -123,12 +282,24 @@ class ToolResult:
         interface_type: str | None = None,
         session_id: str | None = None,
         role: str = "tools",
+        auto_resolve: bool = True,
     ) -> str:
         """
         转换为最终 envelope JSON 字符串。
         注意：如果追求性能，建议直接使用 to_dict() 获取对象，避免重复序列化。
+
+        参数:
+        - interface_type: 接口类型
+        - session_id: 会话 ID
+        - role: 角色
+        - auto_resolve: 是否自动解析 file_id（默认 True）
         """
-        data = self.to_dict(interface_type=interface_type, session_id=session_id, role=role)
+        data = self.to_dict(
+            interface_type=interface_type,
+            session_id=session_id,
+            role=role,
+            auto_resolve=auto_resolve,
+        )
         return json.dumps(data, ensure_ascii=False)
 
 
@@ -157,8 +328,10 @@ def build_error_result(
 
 
 __all__ = [
+    "FILEID_SCHEME",
     "tool_context",
     "build_part",
+    "resolve_parts",
     "ToolResult",
     "build_success_result",
     "build_error_result",
