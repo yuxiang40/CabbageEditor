@@ -17,6 +17,7 @@ htmlcov/
 */package-lock.json
 *.toml
 llms.txt
+Env/**
 
 # ------------------------------
 # Virtual environments
