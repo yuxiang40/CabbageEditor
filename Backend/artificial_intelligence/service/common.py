@@ -76,6 +76,64 @@ def session_context(session_id: Optional[str] = None):
         reset_current_session(token)
 
 
+def has_session_cache(session_id: str) -> bool:
+    """检查会话ID是否在AI模块中有缓存。
+
+    Args:
+        session_id: 会话ID
+
+    Returns:
+        bool: 如果会话存在且有历史记录，返回 True；否则返回 False
+
+    Example:
+        >>> if has_session_cache("user-123"):
+        >>>     print("会话存在，可以加载历史上下文")
+    """
+    from Backend.artificial_intelligence.agent.conversation_store import (
+        get_conversation_store,
+    )
+
+    return get_conversation_store().exists(session_id)
+
+
+def get_session_cache_info(session_id: str) -> Dict[str, Any]:
+    """获取会话缓存的详细信息。
+
+    Args:
+        session_id: 会话ID
+
+    Returns:
+        Dict[str, Any]: 包含以下字段:
+            - exists (bool): 会话是否存在
+            - message_count (int): 消息数量
+            - has_messages (bool): 是否有消息记录
+
+    Example:
+        >>> info = get_session_cache_info("user-123")
+        >>> if info["has_messages"]:
+        >>>     print(f"会话有 {info['message_count']} 条消息")
+    """
+    from Backend.artificial_intelligence.agent.conversation_store import (
+        get_conversation_store,
+    )
+
+    store = get_conversation_store()
+
+    if not store.exists(session_id):
+        return {
+            "exists": False,
+            "message_count": 0,
+            "has_messages": False,
+        }
+
+    history = store.snapshot(session_id)
+    return {
+        "exists": True,
+        "message_count": len(history),
+        "has_messages": len(history) > 0,
+    }
+
+
 def pick_tool(tools: List[Any], names: Iterable[str]) -> Any:
     """按候选名称顺序选择工具。"""
     for name in names:
@@ -206,6 +264,8 @@ __all__ = [
     "ensure_dict",
     "require_fields",
     "session_context",
+    "has_session_cache",
+    "get_session_cache_info",
     "pick_tool",
     "extract_parameter",
     "parse_tool_response",
