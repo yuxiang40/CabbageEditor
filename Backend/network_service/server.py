@@ -61,6 +61,84 @@ _request_stats = {
 }
 
 
+# ========================
+# 请求验证和日志中间件
+# ========================
+
+@app.before_request
+def before_request_middleware():
+    """请求前验证和日志记录"""
+    # 记录请求基本信息
+    logging.info(
+        f"[请求] {request.method} {request.path} | "
+        f"来源IP: {request.remote_addr} | "
+        f"Content-Type: {request.headers.get('Content-Type', 'N/A')} | "
+        f"User-Agent: {request.headers.get('User-Agent', 'N/A')[:50]}"
+    )
+
+    # 跳过健康检查端点的验证
+    if request.path == '/healthz':
+        return None
+
+    # 对于 POST 请求，验证 Content-Type
+    if request.method == 'POST' and request.path.startswith('/api/'):
+        content_type = request.headers.get('Content-Type', '')
+
+        # 验证 Content-Type 必须包含 application/json
+        if 'application/json' not in content_type:
+            logging.warning(
+                f"[请求被拒绝] 无效的 Content-Type: '{content_type}' | "
+                f"路径: {request.path} | 来源: {request.remote_addr} | "
+                f"期望: application/json"
+            )
+            return jsonify({
+                "code": 400,
+                "msg": "Invalid Content-Type",
+                "detail": "Content-Type must be 'application/json'",
+                "received": content_type
+            }), 400
+
+        # 记录请求体大小
+        content_length = request.headers.get('Content-Length', '0')
+        logging.info(f"[请求体] 大小: {content_length} bytes")
+
+        # 可选：限制请求体大小（例如 10MB）
+        max_size = 10 * 1024 * 1024  # 10MB
+        try:
+            if int(content_length) > max_size:
+                logging.warning(
+                    f"[请求被拒绝] 请求体过大: {content_length} bytes | "
+                    f"最大允许: {max_size} bytes | 路径: {request.path}"
+                )
+                return jsonify({
+                    "code": 413,
+                    "msg": "Payload Too Large",
+                    "detail": f"Request body exceeds maximum size of {max_size} bytes",
+                    "size": int(content_length)
+                }), 413
+        except ValueError:
+            pass  # Content-Length 不是有效数字，忽略
+
+
+@app.after_request
+def after_request_middleware(response):
+    """响应后日志记录"""
+    # 计算响应大小
+    response_size = response.content_length or 0
+    if response_size == 0 and hasattr(response, 'get_data'):
+        try:
+            response_size = len(response.get_data())
+        except Exception:
+            response_size = 0
+
+    logging.info(
+        f"[响应] {request.method} {request.path} | "
+        f"状态码: {response.status_code} | "
+        f"响应大小: {response_size} bytes"
+    )
+    return response
+
+
 def _public_ip_from_request() -> str:
     # 优先使用环境变量（容器/云环境建议配置）
     public_ip = os.getenv("PUBLIC_IP")
@@ -106,6 +184,7 @@ def _track_request_end(failed: bool = False):
 @app.post("/api/ai/message")
 def api_ai_message():
     if not AI_AVAILABLE:
+        logging.error("[API: message] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法处理 message"}), 503
     
     _track_request_start()
@@ -117,6 +196,7 @@ def api_ai_message():
             payload["session_id"] = str(uuid.uuid4())
         
         # 使用统一的 handle_chat 接口（返回的是 JSON 字符串）
+        logging.debug("[API: message] 调用 handle_integrated_entrance...")
         result_str = handle_integrated_entrance(payload)
         _track_request_end()
         return Response(result_str, status=200, mimetype="application/json")
@@ -129,6 +209,7 @@ def api_ai_message():
 @app.post("/api/ai/generate-image")
 def api_ai_generate_image():
     if not AI_AVAILABLE:
+        logging.error("[API: generate-image] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法生成图片"}), 503
     
     _track_request_start()
@@ -144,6 +225,10 @@ def api_ai_generate_image():
         logging.exception("/api/ai/generate-image 失败: %s", e)
         return jsonify({"code": 500, "msg": f"服务器错误：{e}"}), 500
 
+        logging.info(
+            f"[API: generate-image] session_id: {session_id} | "
+            f"llm_content 条数: {len(llm_content)}"
+        )
 
 @app.post("/api/ai/upload-image")
 def api_ai_upload_image():
@@ -188,6 +273,7 @@ def api_ai_upload_image():
 def api_ai_generate_video():
     """图生视频 API"""
     if not AI_AVAILABLE:
+        logging.error("[API: generate-video] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法生成视频"}), 503
     
     _track_request_start()
@@ -208,6 +294,7 @@ def api_ai_generate_video():
 def api_ai_generate_text():
     """文案生成 API（产品/营销/创意文案）"""
     if not AI_AVAILABLE:
+        logging.error("[API: generate-text] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法生成文案"}), 503
     
     _track_request_start()
@@ -228,6 +315,7 @@ def api_ai_generate_text():
 def api_ai_generate_speech():
     """TTS 语音合成 API"""
     if not AI_AVAILABLE:
+        logging.error("[API: generate-speech] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法生成语音"}), 503
     
     _track_request_start()
@@ -248,6 +336,7 @@ def api_ai_generate_speech():
 def api_ai_generate_music():
     """BGM 音乐生成 API"""
     if not AI_AVAILABLE:
+        logging.error("[API: generate-music] AI 服务未加载")
         return jsonify({"code": 503, "msg": "AI 服务未加载，无法生成音乐"}), 503
     
     _track_request_start()
