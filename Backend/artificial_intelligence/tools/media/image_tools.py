@@ -1,18 +1,25 @@
 from __future__ import annotations
 
-from typing import List
+import threading
+from typing import List, Optional
 
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
 from Backend.artificial_intelligence.config.ai_config import AIConfig, MediaToolConfig
 from Backend.artificial_intelligence.models.client_image import LingyaImageClient
+from Backend.artificial_intelligence.service.context import get_current_session
 from Backend.artificial_intelligence.tools.response_adapter import (
     build_part,
     build_success_result,
     build_error_result,
 )
 from Backend.local_storage.utils import get_media_store
+
+
+# 客户端单例缓存（线程安全）
+_IMAGE_CLIENT_CACHE: Optional[LingyaImageClient] = None
+_IMAGE_CLIENT_LOCK = threading.Lock()
 
 
 class ImageGenerationInput(BaseModel):
@@ -65,16 +72,24 @@ class ImageGenerationInput(BaseModel):
 
 
 def load_image_tools(config: AIConfig) -> List[StructuredTool]:
+    global _IMAGE_CLIENT_CACHE
+
     image_cfg = config.media.image
     if not _is_media_tool_enabled(image_cfg, config):
         return []
 
-    provider = config.providers[image_cfg.provider]
-    client = LingyaImageClient(
-        provider=provider,
-        model=image_cfg.model,
-        base_url=image_cfg.base_url,
-    )
+    # 使用双重检查锁定获取或创建客户端单例
+    if _IMAGE_CLIENT_CACHE is None:
+        with _IMAGE_CLIENT_LOCK:
+            if _IMAGE_CLIENT_CACHE is None:
+                provider = config.providers[image_cfg.provider]
+                _IMAGE_CLIENT_CACHE = LingyaImageClient(
+                    provider=provider,
+                    model=image_cfg.model,
+                    base_url=image_cfg.base_url,
+                )
+
+    client = _IMAGE_CLIENT_CACHE
     store = get_media_store()
 
     def _generate(
@@ -104,7 +119,7 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
 
             # 立即下载到本地，LLM 只能看到本地路径
             local_url = store.save_resource_from_url(
-                session_id="default",  # TODO: 从上下文获取 session_id
+                session_id=get_current_session(),
                 url=cloud_url,
                 resource_type="image",
             )
@@ -137,7 +152,8 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
             "\n1. 纯文本生成：提供 prompt 和 aspect_ratio（默认1:1，支持的图片比例：1:1, 16:9, 9:16, 4:3, 3:4, 3:2, 2:3, 1:2）"
             "\n2. 图片编辑/合成：提供 prompt 和 product_url/scene_url（此时忽略aspect_ratio）"
             "\n当用户上传图片时，将当前上传的图片作为 product_url 或 scene_url 传入。"
-            "\n当用户说明“使用上次图片”、“重新生成”、“我不满意”之类的素材复用的请求时，必须使用图片编辑/生成模式，将先前上传的图片作为 product_url 或 scene_url 传入，具体选择product_url 还是 scene_url，则与上次生成时保持一致。"
+            "\n当用户说明“使用上次图片”、“重新生成”、“我不满意”之类的素材复用的请求时，必须使用图片编辑/生成模式，\
+将先前上传的图片作为 product_url 或 scene_url 传入，具体选择product_url 还是 scene_url，则与上次生成时保持一致。"
         ),
         args_schema=ImageGenerationInput,
         func=_generate,

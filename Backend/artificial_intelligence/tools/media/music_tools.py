@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from typing import Optional
 
 from langchain_core.tools import StructuredTool
@@ -14,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from Backend.artificial_intelligence.config.ai_config import AIConfig, ProviderConfig
 from Backend.artificial_intelligence.models.client_music import SunoMusicClient
+from Backend.artificial_intelligence.service.context import get_current_session
 from Backend.artificial_intelligence.tools.response_adapter import (
     build_part,
     build_success_result,
@@ -22,6 +24,11 @@ from Backend.artificial_intelligence.tools.response_adapter import (
 from Backend.local_storage.utils import get_media_store
 
 _DEFAULT_BASE_URL = "https://api.sunoapi.org"
+
+
+# 客户端单例缓存（线程安全）
+_MUSIC_CLIENT_CACHE: Optional[SunoMusicClient] = None
+_MUSIC_CLIENT_LOCK = threading.Lock()
 
 
 class TextToBGMInput(BaseModel):
@@ -80,6 +87,8 @@ def _resolve_suno_provider(config: AIConfig) -> Optional[ProviderConfig]:
 
 
 def load_music_tools(config: AIConfig):
+    global _MUSIC_CLIENT_CACHE
+
     provider = _resolve_suno_provider(config)
     if provider is None:
         # 未配置 API Key 时不加载工具，保持系统正常
@@ -88,7 +97,13 @@ def load_music_tools(config: AIConfig):
         )
         return []
 
-    client = SunoMusicClient(provider)
+    # 使用双重检查锁定获取或创建客户端单例
+    if _MUSIC_CLIENT_CACHE is None:
+        with _MUSIC_CLIENT_LOCK:
+            if _MUSIC_CLIENT_CACHE is None:
+                _MUSIC_CLIENT_CACHE = SunoMusicClient(provider)
+
+    client = _MUSIC_CLIENT_CACHE
     store = get_media_store()
 
     def _generate_bgm(
@@ -125,7 +140,9 @@ def load_music_tools(config: AIConfig):
                 poll_interval=data.poll_interval,
             )
         except Exception as e:
-            return build_error_result(error_message=str(e)).to_envelope(interface_type="music")
+            return build_error_result(error_message=str(e)).to_envelope(
+                interface_type="music"
+            )
 
         # 异步返回
         if not data.wait:
@@ -150,7 +167,7 @@ def load_music_tools(config: AIConfig):
 
                 # 下载到本地
                 local_url = store.save_resource_from_url(
-                    session_id="default",
+                    session_id=get_current_session(),
                     url=audio_url,
                     resource_type="audio",
                 )

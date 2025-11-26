@@ -4,12 +4,37 @@ Suno 音乐生成客户端
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
 from Backend.artificial_intelligence.config.ai_config import ProviderConfig
-from Backend.artificial_intelligence.models.utils import BaseAPIClient, TaskPoller
+from Backend.artificial_intelligence.models.utils import (
+    BaseAPIClient,
+    TaskPoller,
+    retry_operation,
+)
+
+
+# 全局共享 HTTP 客户端连接池（线程安全）
+_MUSIC_HTTP_CLIENT: Optional[httpx.Client] = None
+_MUSIC_CLIENT_LOCK = threading.Lock()
+
+
+def _get_music_http_client() -> httpx.Client:
+    """获取全局共享的音乐生成 HTTP 客户端（线程安全单例）"""
+    global _MUSIC_HTTP_CLIENT
+    if _MUSIC_HTTP_CLIENT is None:
+        with _MUSIC_CLIENT_LOCK:
+            if _MUSIC_HTTP_CLIENT is None:
+                _MUSIC_HTTP_CLIENT = httpx.Client(
+                    timeout=60.0,
+                    limits=httpx.Limits(
+                        max_connections=20, max_keepalive_connections=10
+                    ),
+                )
+    return _MUSIC_HTTP_CLIENT
 
 
 class SunoMusicClient(BaseAPIClient):
@@ -24,6 +49,7 @@ class SunoMusicClient(BaseAPIClient):
         if not self.base_url:
             self.base_url = "https://api.sunoapi.org"
 
+    @retry_operation(max_retries=3)
     def generate_music(
         self,
         prompt: str,
@@ -105,24 +131,30 @@ class SunoMusicClient(BaseAPIClient):
     def _post_generate(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         """发送生成请求"""
         url = f"{self.base_url}/api/v1/generate"
-        resp = httpx.post(url, json=payload, headers=self.headers, timeout=60)
+        client = _get_music_http_client()
+        resp = client.post(url, json=payload, headers=self.headers, timeout=60)
         resp.raise_for_status()
         result = resp.json()
 
         if result.get("code") != 200:
-            raise RuntimeError(f"API返回错误: code={result.get('code')}, msg={result.get('msg')}")
+            raise RuntimeError(
+                f"API返回错误: code={result.get('code')}, msg={result.get('msg')}"
+            )
         return result
 
     def _get_details(self, task_id: str) -> Dict[str, Any]:
         """获取任务详情"""
         url = f"{self.base_url}/api/v1/generate/record-info"
         params = {"taskId": task_id}
-        resp = httpx.get(url, params=params, headers=self.headers, timeout=60)
+        client = _get_music_http_client()
+        resp = client.get(url, params=params, headers=self.headers, timeout=60)
         resp.raise_for_status()
         result = resp.json()
 
         if result.get("code") != 200:
-            raise RuntimeError(f"查询失败: code={result.get('code')}, msg={result.get('msg')}")
+            raise RuntimeError(
+                f"查询失败: code={result.get('code')}, msg={result.get('msg')}"
+            )
         return result
 
     def _parse_result(self, data: Dict[str, Any]) -> List[Dict[str, Any]]:

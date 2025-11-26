@@ -12,12 +12,14 @@ _PROMPTS_DIR = Path(__file__).parent.parent.parent / "InnerAgentWorkflow" / "pro
 if _PROMPTS_DIR.exists():
     try:
         import sys
+
         # 确保 InnerAgentWorkflow 在 sys.path 中
         _inner_workflow_path = str(_PROMPTS_DIR.parent.parent)
         if _inner_workflow_path not in sys.path:
             sys.path.insert(0, _inner_workflow_path)
-        
+
         from InnerAgentWorkflow.prompts import apply_overrides
+
         apply_overrides()
     except Exception as e:
         print(f"⚠ 提示词覆盖失败,使用默认值: {e}")

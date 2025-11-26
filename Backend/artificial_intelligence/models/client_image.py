@@ -1,11 +1,30 @@
 from __future__ import annotations
 
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
 from Backend.artificial_intelligence.config.ai_config import ProviderConfig
 from Backend.artificial_intelligence.models.utils import retry_operation, BaseAPIClient, file_url_to_data_uri
+
+
+# 全局共享 HTTP 客户端连接池（线程安全）
+_IMAGE_HTTP_CLIENT: Optional[httpx.Client] = None
+_IMAGE_CLIENT_LOCK = threading.Lock()
+
+
+def _get_image_http_client() -> httpx.Client:
+    """获取全局共享的图像生成 HTTP 客户端（线程安全单例）"""
+    global _IMAGE_HTTP_CLIENT
+    if _IMAGE_HTTP_CLIENT is None:
+        with _IMAGE_CLIENT_LOCK:
+            if _IMAGE_HTTP_CLIENT is None:
+                _IMAGE_HTTP_CLIENT = httpx.Client(
+                    timeout=120.0,
+                    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+                )
+    return _IMAGE_HTTP_CLIENT
 
 
 class LingyaImageClient(BaseAPIClient):
@@ -53,7 +72,8 @@ class LingyaImageClient(BaseAPIClient):
             "response_format": "url",  # 明确要求返回URL而不是base64
             "aspect_ratio": aspect_ratio,  # 使用传入的比例参数
         }
-        response = httpx.post(
+        client = _get_image_http_client()
+        response = client.post(
             self.generation_url,
             json=payload,
             headers=self.headers,
@@ -74,7 +94,8 @@ class LingyaImageClient(BaseAPIClient):
             "response_format": "url",  # 明确要求返回URL
             # 图生图时不支持aspect_ratio设置
         }
-        response = httpx.post(url, json=payload, headers=self.headers, timeout=120)
+        client = _get_image_http_client()
+        response = client.post(url, json=payload, headers=self.headers, timeout=120)
         response.raise_for_status()
         return self._parse_response(response.json())
 

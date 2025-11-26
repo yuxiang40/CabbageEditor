@@ -6,7 +6,7 @@ Models 模块
 from .chat_loader import get_chat_model
 from .client_image import LingyaImageClient
 from .client_video import DashScopeVideoClient
-from .client_speech import TTSClient, create_speech_client
+from .client_speech import TTSClient
 from .client_music import SunoMusicClient
 from .speech_config import AudioConfig, AppConfig
 
@@ -16,7 +16,6 @@ __all__ = [
     "DashScopeVideoClient",
     "TTSClient",
     "SunoMusicClient",
-    "create_speech_client",
     "AudioConfig",
     "AppConfig",
 ]

@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import copy
 import os
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Dict, Mapping, Optional
 
 from .ai_settings import AI_SETTINGS, DEFAULT_SYSTEM_PROMPT
 
 _AI_CACHE: Optional["AIConfig"] = None
+_AI_CONFIG_LOCK = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -277,17 +279,20 @@ def _build_ai_config() -> AIConfig:
 
 
 def get_ai_config() -> AIConfig:
-    """获取 AI 配置（单例）"""
+    """获取 AI 配置（单例，线程安全）"""
     global _AI_CACHE
     if _AI_CACHE is None:
-        _AI_CACHE = _build_ai_config()
+        with _AI_CONFIG_LOCK:
+            if _AI_CACHE is None:
+                _AI_CACHE = _build_ai_config()
     return _AI_CACHE
 
 
 def reload_ai_config() -> AIConfig:
-    """重新加载 AI 配置"""
+    """重新加载 AI 配置（线程安全）"""
     global _AI_CACHE
-    _AI_CACHE = _build_ai_config()
+    with _AI_CONFIG_LOCK:
+        _AI_CACHE = _build_ai_config()
     return _AI_CACHE
 
 

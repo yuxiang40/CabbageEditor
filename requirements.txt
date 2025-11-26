@@ -3,6 +3,7 @@ langchain_core
 
 # Data manipulation
 pandas
+tomli
 
 # GUI Framework
 PySide6

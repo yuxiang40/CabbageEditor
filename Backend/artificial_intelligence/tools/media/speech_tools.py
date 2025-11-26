@@ -4,18 +4,27 @@
 
 from __future__ import annotations
 
+import threading
+from typing import Optional
+
 from pydantic import BaseModel, Field
 from langchain_core.tools import StructuredTool
 
 from Backend.artificial_intelligence.config.ai_config import AIConfig
-from Backend.artificial_intelligence.models.client_speech import create_speech_client
-from Backend.artificial_intelligence.models.speech_config import AudioConfig
+from Backend.artificial_intelligence.models.client_speech import TTSClient
+from Backend.artificial_intelligence.models.speech_config import AppConfig, AudioConfig
+from Backend.artificial_intelligence.service.context import get_current_session
 from Backend.artificial_intelligence.tools.response_adapter import (
     build_part,
     build_success_result,
     build_error_result,
 )
 from Backend.local_storage.utils import get_media_store
+
+
+# 客户端单例缓存（线程安全）
+_SPEECH_CLIENT_CACHE: Optional[TTSClient] = None
+_SPEECH_CLIENT_LOCK = threading.Lock()
 
 
 class SpeechInput(BaseModel):
@@ -58,6 +67,7 @@ def load_speech_tools(config: AIConfig):
     Returns:
         StructuredTool 列表
     """
+    global _SPEECH_CLIENT_CACHE
 
     # 从配置中获取TTS凭证
     speech_config = config.tts
@@ -71,8 +81,14 @@ def load_speech_tools(config: AIConfig):
         )
         return []
 
-    # 创建TTS客户端
-    speech_client = create_speech_client(appid=appid, access_token=token)
+    # 使用双重检查锁定获取或创建 TTS 客户端单例
+    if _SPEECH_CLIENT_CACHE is None:
+        with _SPEECH_CLIENT_LOCK:
+            if _SPEECH_CLIENT_CACHE is None:
+                app_config = AppConfig(appid=appid, token=token)
+                _SPEECH_CLIENT_CACHE = TTSClient(app_config)
+
+    speech_client = _SPEECH_CLIENT_CACHE
     store = get_media_store()
 
     def _text_to_speech(
@@ -132,8 +148,8 @@ def load_speech_tools(config: AIConfig):
                 loudness_ratio=loudness_ratio,
             )
 
-            # 异步模式：提交任务并轮询
-            result = speech_client.synthesize_async(
+            # 提交任务并轮询
+            result = speech_client.synthesize(
                 text=text,
                 audio_config=audio_config,
                 max_wait_seconds=max_wait_seconds,
@@ -143,7 +159,7 @@ def load_speech_tools(config: AIConfig):
             # 下载到本地
             cloud_url = result.get("audio_url")
             local_url = store.save_resource_from_url(
-                session_id="default",
+                session_id=get_current_session(),
                 url=cloud_url,
                 resource_type="audio",
             )

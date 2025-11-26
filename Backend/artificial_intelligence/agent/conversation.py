@@ -8,7 +8,6 @@ from Backend.artificial_intelligence.service.context import (
     get_current_session,
 )
 from Backend.artificial_intelligence.agent.conversation_store import (
-    ThreadSafeConversationStore,
     get_conversation_store,
 )
 
@@ -17,9 +16,10 @@ from Backend.artificial_intelligence.agent.conversation_store import (
 class ConversationStore:
     """
     Legacy 会话存储（非线程安全）
-    
+
     警告：此类仅为向后兼容保留，多用户并发场景请使用 ThreadSafeConversationStore
     """
+
     def __init__(self) -> None:
         self._sessions: Dict[str, List[BaseMessage]] = {}
 

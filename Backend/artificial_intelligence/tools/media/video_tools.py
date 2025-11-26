@@ -6,7 +6,8 @@
 from __future__ import annotations
 
 import os
-from typing import List
+import threading
+from typing import List, Optional
 
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
@@ -14,12 +15,18 @@ from pydantic import BaseModel, Field
 from Backend.artificial_intelligence.config.ai_config import AIConfig, MediaToolConfig
 from Backend.artificial_intelligence.models.client_video import DashScopeVideoClient
 from Backend.artificial_intelligence.models.utils import resize_image_with_constraints
+from Backend.artificial_intelligence.service.context import get_current_session
 from Backend.artificial_intelligence.tools.response_adapter import (
     build_part,
     build_success_result,
     build_error_result,
 )
 from Backend.local_storage.utils import get_media_store
+
+
+# 客户端单例缓存（线程安全）
+_VIDEO_CLIENT_CACHE: Optional[DashScopeVideoClient] = None
+_VIDEO_CLIENT_LOCK = threading.Lock()
 
 
 class VideoGenerationInput(BaseModel):
@@ -80,16 +87,24 @@ def load_video_tools(config: AIConfig) -> List[StructuredTool]:
     返回:
     - LangChain StructuredTool 列表
     """
+    global _VIDEO_CLIENT_CACHE
+
     video_cfg = config.media.video
     if not _is_media_tool_enabled(video_cfg, config):
         return []
 
-    provider = config.providers[video_cfg.provider]
-    client = DashScopeVideoClient(
-        provider=provider,
-        model=video_cfg.model or "wan2.2-i2v-flash",
-        base_url=video_cfg.base_url,
-    )
+    # 使用双重检查锁定获取或创建客户端单例
+    if _VIDEO_CLIENT_CACHE is None:
+        with _VIDEO_CLIENT_LOCK:
+            if _VIDEO_CLIENT_CACHE is None:
+                provider = config.providers[video_cfg.provider]
+                _VIDEO_CLIENT_CACHE = DashScopeVideoClient(
+                    provider=provider,
+                    model=video_cfg.model or "wan2.2-i2v-flash",
+                    base_url=video_cfg.base_url,
+                )
+
+    client = _VIDEO_CLIENT_CACHE
     store = get_media_store()
 
     def _generate_video(
@@ -151,7 +166,7 @@ def load_video_tools(config: AIConfig) -> List[StructuredTool]:
             # 下载到本地
             cloud_url = result.get("output", {}).get("video_url")
             local_url = store.save_resource_from_url(
-                session_id="default",
+                session_id=get_current_session(),
                 url=cloud_url,
                 resource_type="video",
             )
