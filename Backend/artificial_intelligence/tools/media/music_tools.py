@@ -53,12 +53,12 @@ class TextToBGMInput(BaseModel):
         description="是否同步等待任务完成。True 将轮询任务详情并在成功后下载音频。False 立即返回任务ID。",
     )
     max_wait_seconds: int = Field(
-        default=600,
-        description="最大等待时间（秒），仅在 wait=True 时生效。",
+        default=None,
+        description="最大等待时间（秒），从CONFIG读取。",
     )
     poll_interval: float = Field(
-        default=3.0,
-        description="轮询间隔（秒），仅在 wait=True 时生效。",
+        default=None,
+        description="轮询间隔（秒），从CONFIG读取。",
     )
 
 
@@ -114,9 +114,28 @@ def load_music_tools(config: AIConfig):
         model: str = "V5",
         duration: int = 20,
         wait: bool = True,
-        max_wait_seconds: int = 600,
-        poll_interval: float = 3.0,
+        max_wait_seconds: int = None,
+        poll_interval: float = None,
     ) -> str:
+        # 应用配置默认值
+        if max_wait_seconds is None or poll_interval is None:
+            try:
+                from Backend.artificial_intelligence.config.ai_config import (
+                    get_ai_config,
+                )
+
+                config = get_ai_config()
+                if max_wait_seconds is None:
+                    max_wait_seconds = config.polling.max_wait_seconds
+                if poll_interval is None:
+                    poll_interval = config.polling.music_interval
+            except Exception:
+                # 回退到硬编码默认值
+                if max_wait_seconds is None:
+                    max_wait_seconds = 600
+                if poll_interval is None:
+                    poll_interval = 3.0
+
         data = TextToBGMInput(
             prompt=prompt,
             style=style,
@@ -186,12 +205,14 @@ def load_music_tools(config: AIConfig):
                             session_id=session_id,
                             resource_type="audio",
                         )
-                        audio_items.append({
-                            "url": local_url,
-                            "title": item.get("title") or data.prompt,
-                            "duration": item.get("duration"),
-                            "image_url": item.get("image_url"),
-                        })
+                        audio_items.append(
+                            {
+                                "url": local_url,
+                                "title": item.get("title") or data.prompt,
+                                "duration": item.get("duration"),
+                                "image_url": item.get("image_url"),
+                            }
+                        )
 
             if not audio_items:
                 raise RuntimeError("未在结果中找到音频数据")
@@ -212,12 +233,14 @@ def load_music_tools(config: AIConfig):
                     resource_type="audio",
                     session_id=session_id,
                 )
-                extra_file_ids.append({
-                    "file_id": extra_fid,
-                    "title": extra_item.get("title", ""),
-                    "duration": extra_item.get("duration"),
-                    "image_url": extra_item.get("image_url"),
-                })
+                extra_file_ids.append(
+                    {
+                        "file_id": extra_fid,
+                        "title": extra_item.get("title", ""),
+                        "duration": extra_item.get("duration"),
+                        "image_url": extra_item.get("image_url"),
+                    }
+                )
 
             return {
                 "url": primary["url"],

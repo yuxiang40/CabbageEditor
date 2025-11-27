@@ -12,6 +12,27 @@ AI_SETTINGS: Dict[str, Any] = {
         "enable_gpu": False,
         "log_level": "INFO",
     },
+    "network": {
+        "request_timeout": 60,
+        "download_timeout": 300,
+        "download_chunk_size": 8192,
+        "download_retries": 2,
+        "download_backoff_factor": 0.5,
+    },
+    "polling": {
+        "max_wait_seconds": 600,
+        "default_interval": 3.0,
+        "service_intervals": {
+            "speech": 2.0,
+            "music": 5.0,
+            "video": 3.0,
+        },
+    },
+    "session": {
+        "ttl_seconds": 86400,  # 24 hours
+        "max_sessions": 10000,
+        "max_messages_per_session": 100,
+    },
     "providers": [
         {
             "name": "siliconflow",
@@ -60,11 +81,17 @@ AI_SETTINGS: Dict[str, Any] = {
         },
     },
     "media": {
+        "audio": {
+            "sample_rate": 24000,
+            "bitrate": 160,
+        },
         "image": {
             "enable": True,
             "provider": "lingya",
             "model": "nano-banana",
             "base_url": "https://api.lingyaai.cn/v1/images/generations",
+            "max_size": 2000,
+            "min_size": 360,
         },
         "video": {
             "enable": True,

@@ -63,10 +63,61 @@ class MediaToolConfig:
 
 
 @dataclass(frozen=True)
-class MediaConfig:
-    """媒体配置（图像/视频）"""
+class NetworkConfig:
+    """网络配置"""
 
+    request_timeout: int = 60
+    download_timeout: int = 300
+    download_chunk_size: int = 8192
+    download_retries: int = 2
+    download_backoff_factor: float = 0.5
+
+
+@dataclass(frozen=True)
+class PollingConfig:
+    """异步任务轮询配置"""
+
+    max_wait_seconds: int = 600
+    default_interval: float = 3.0
+    speech_interval: float = 2.0
+    music_interval: float = 5.0
+    video_interval: float = 3.0
+
+
+@dataclass(frozen=True)
+class AudioConfig:
+    """音频配置"""
+
+    sample_rate: int = 24000
+    bitrate: int = 160
+
+
+@dataclass(frozen=True)
+class ImageConstraintsConfig:
+    """图像尺寸约束配置"""
+
+    max_size: int = 2000
+    min_size: int = 360
+
+
+@dataclass(frozen=True)
+class SessionConfig:
+    """会话管理配置"""
+
+    ttl_seconds: int = 86400  # 24 hours
+    max_sessions: int = 10000
+    max_messages_per_session: int = 100
+
+
+@dataclass(frozen=True)
+class MediaConfig:
+    """媒体配置（图像/视频/音频）"""
+
+    audio: AudioConfig = field(default_factory=AudioConfig)
     image: MediaToolConfig = field(default_factory=MediaToolConfig)
+    image_constraints: ImageConstraintsConfig = field(
+        default_factory=ImageConstraintsConfig
+    )
     video: MediaToolConfig = field(default_factory=MediaToolConfig)
 
 
@@ -93,6 +144,9 @@ class AIConfig:
     providers: Dict[str, ProviderConfig]
     chat: ChatModelConfig
     tool_models: Dict[str, ToolModelConfig]
+    network: NetworkConfig
+    polling: PollingConfig
+    session: SessionConfig
     media: MediaConfig
     tts: TTSConfig
     music: MusicConfig
@@ -196,9 +250,74 @@ def _load_media_config(raw: Mapping[str, Any]) -> MediaConfig:
             base_url=section.get("base_url"),
         )
 
+    audio_section = raw.get("audio", {})
+    audio = (
+        AudioConfig(
+            sample_rate=int(audio_section.get("sample_rate", 24000)),
+            bitrate=int(audio_section.get("bitrate", 160)),
+        )
+        if isinstance(audio_section, Mapping)
+        else AudioConfig()
+    )
+
     image = _load_media_tool(raw.get("image"))
+
+    image_section = raw.get("image", {})
+    image_constraints = (
+        ImageConstraintsConfig(
+            max_size=int(image_section.get("max_size", 2000)),
+            min_size=int(image_section.get("min_size", 360)),
+        )
+        if isinstance(image_section, Mapping)
+        else ImageConstraintsConfig()
+    )
+
     video = _load_media_tool(raw.get("video"))
-    return MediaConfig(image=image, video=video)
+    return MediaConfig(
+        audio=audio, image=image, image_constraints=image_constraints, video=video
+    )
+
+
+def _load_network_config(raw: Mapping[str, Any] | None) -> NetworkConfig:
+    """加载网络配置"""
+    if not isinstance(raw, Mapping):
+        return NetworkConfig()
+    return NetworkConfig(
+        request_timeout=int(raw.get("request_timeout", 60)),
+        download_timeout=int(raw.get("download_timeout", 300)),
+        download_chunk_size=int(raw.get("download_chunk_size", 8192)),
+        download_retries=int(raw.get("download_retries", 2)),
+        download_backoff_factor=float(raw.get("download_backoff_factor", 0.5)),
+    )
+
+
+def _load_polling_config(raw: Mapping[str, Any] | None) -> PollingConfig:
+    """加载轮询配置"""
+    if not isinstance(raw, Mapping):
+        return PollingConfig()
+
+    service_intervals = raw.get("service_intervals", {})
+    if not isinstance(service_intervals, Mapping):
+        service_intervals = {}
+
+    return PollingConfig(
+        max_wait_seconds=int(raw.get("max_wait_seconds", 600)),
+        default_interval=float(raw.get("default_interval", 3.0)),
+        speech_interval=float(service_intervals.get("speech", 2.0)),
+        music_interval=float(service_intervals.get("music", 5.0)),
+        video_interval=float(service_intervals.get("video", 3.0)),
+    )
+
+
+def _load_session_config(raw: Mapping[str, Any] | None) -> SessionConfig:
+    """加载会话配置"""
+    if not isinstance(raw, Mapping):
+        return SessionConfig()
+    return SessionConfig(
+        ttl_seconds=int(raw.get("ttl_seconds", 86400)),
+        max_sessions=int(raw.get("max_sessions", 10000)),
+        max_messages_per_session=int(raw.get("max_messages_per_session", 100)),
+    )
 
 
 def _load_tts_config(raw: Mapping[str, Any] | None) -> TTSConfig:
@@ -264,6 +383,9 @@ def _build_ai_config() -> AIConfig:
     )
 
     tool_models = _load_tool_models(llm_section.get("tool_models", {}))
+    network = _load_network_config(raw.get("network"))
+    polling = _load_polling_config(raw.get("polling"))
+    session = _load_session_config(raw.get("session"))
     media = _load_media_config(raw.get("media", {}))
     tts = _load_tts_config(raw.get("tts"))
     music = _load_music_config(raw.get("music"))
@@ -272,6 +394,9 @@ def _build_ai_config() -> AIConfig:
         providers=providers,
         chat=chat,
         tool_models=tool_models,
+        network=network,
+        polling=polling,
+        session=session,
         media=media,
         tts=tts,
         music=music,
@@ -303,6 +428,11 @@ __all__ = [
     "ToolModelConfig",
     "MediaConfig",
     "MediaToolConfig",
+    "NetworkConfig",
+    "PollingConfig",
+    "AudioConfig",
+    "ImageConstraintsConfig",
+    "SessionConfig",
     "TTSConfig",
     "MusicConfig",
     "get_ai_config",

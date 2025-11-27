@@ -39,9 +39,28 @@ class MediaHistoryStore:
     def __init__(
         self,
         max_items_per_session: int = 20,
-        session_ttl_seconds: int = 3600 * 24,  # 默认 24 小时过期
-        max_sessions: int = 10000,
+        session_ttl_seconds: int | None = None,
+        max_sessions: int | None = None,
     ) -> None:
+        # 获取配置默认值
+        if session_ttl_seconds is None or max_sessions is None:
+            try:
+                from Backend.artificial_intelligence.config.ai_config import (
+                    get_ai_config,
+                )
+
+                config = get_ai_config()
+                if session_ttl_seconds is None:
+                    session_ttl_seconds = config.session.ttl_seconds
+                if max_sessions is None:
+                    max_sessions = config.session.max_sessions
+            except Exception:
+                # 回退到硬编码默认值
+                if session_ttl_seconds is None:
+                    session_ttl_seconds = 86400
+                if max_sessions is None:
+                    max_sessions = 10000
+
         self._lock = threading.RLock()
         self._history: Dict[str, List[Dict[str, Any]]] = {}
         self._timestamps: Dict[str, float] = {}  # session 最后访问时间
@@ -110,7 +129,9 @@ class MediaHistoryStore:
 
             # 限制数量，保留最新的
             if len(self._history[session_id]) > self._max_items:
-                self._history[session_id] = self._history[session_id][-self._max_items:]
+                self._history[session_id] = self._history[session_id][
+                    -self._max_items:
+                ]
 
     def get_recent(
         self,

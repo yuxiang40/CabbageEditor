@@ -47,9 +47,11 @@ class SpeechInput(BaseModel):
     encoding: str = Field(
         default="mp3", description="音频格式，可选：mp3、wav、ogg_opus、pcm"
     )
-    rate: int = Field(default=24000, description="采样率，可选：8000、16000、24000")
-    max_wait_seconds: int = Field(default=60, description="最大等待时间（秒）")
-    poll_interval: float = Field(default=2.0, description="轮询间隔（秒）")
+    rate: int = Field(default=None, description="采样率（从CONFIG读取）")
+    max_wait_seconds: int = Field(
+        default=None, description="最大等待时间（从CONFIG读取）"
+    )
+    poll_interval: float = Field(default=None, description="轮询间隔（从CONFIG读取）")
 
 
 def load_speech_tools(config: AIConfig):
@@ -99,9 +101,9 @@ def load_speech_tools(config: AIConfig):
         speed_ratio: float = 1.0,
         loudness_ratio: float = 1.0,
         encoding: str = "mp3",
-        rate: int = 24000,
-        max_wait_seconds: int = 60,
-        poll_interval: float = 2.0,
+        rate: int = None,
+        max_wait_seconds: int = None,
+        poll_interval: float = None,
     ) -> str:
         """
         文本转语音
@@ -112,13 +114,36 @@ def load_speech_tools(config: AIConfig):
             speed_ratio: 语速比例
             loudness_ratio: 音量比例
             encoding: 音频格式
-            rate: 采样率
-            max_wait_seconds: 最大等待时间
-            poll_interval: 轮询间隔
+            rate: 采样率（从CONFIG读取）
+            max_wait_seconds: 最大等待时间（从CONFIG读取）
+            poll_interval: 轮询间隔（从CONFIG读取）
 
         Returns:
             JSON 格式的合成结果
         """
+        # 应用配置默认值
+        if rate is None or max_wait_seconds is None or poll_interval is None:
+            try:
+                from Backend.artificial_intelligence.config.ai_config import (
+                    get_ai_config,
+                )
+
+                ai_config = get_ai_config()
+                if rate is None:
+                    rate = ai_config.media.audio.sample_rate
+                if max_wait_seconds is None:
+                    max_wait_seconds = ai_config.polling.max_wait_seconds
+                if poll_interval is None:
+                    poll_interval = ai_config.polling.speech_interval
+            except Exception:
+                # 回退到硬编码默认值
+                if rate is None:
+                    rate = 24000
+                if max_wait_seconds is None:
+                    max_wait_seconds = 60
+                if poll_interval is None:
+                    poll_interval = 2.0
+
         # 验证输入
         if not text or not text.strip():
             return build_error_result(error_message="文本内容不能为空").to_envelope(

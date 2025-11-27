@@ -123,7 +123,11 @@ class MediaStore:
 
         # 2. 下载文件并获取响应头用于判断真实类型/文件名
         success, headers = download_file(
-            url, file_path, timeout=timeout, retries=retries, backoff_factor=backoff_factor
+            url,
+            file_path,
+            timeout=timeout,
+            retries=retries,
+            backoff_factor=backoff_factor,
         )
 
         content_type = headers.get("Content-Type") or headers.get("content-type")
@@ -148,10 +152,14 @@ class MediaStore:
                     except Exception:
                         pass
                     return val
-                m2 = re.search(r'filename\s*=\s*"(?P<val>[^"]+)"', cd, flags=re.IGNORECASE)
+                m2 = re.search(
+                    r'filename\s*=\s*"(?P<val>[^"]+)"', cd, flags=re.IGNORECASE
+                )
                 if m2:
                     return m2.group("val")
-                m3 = re.search(r'filename\s*=\s*(?P<val>[^;]+)', cd, flags=re.IGNORECASE)
+                m3 = re.search(
+                    r"filename\s*=\s*(?P<val>[^;]+)", cd, flags=re.IGNORECASE
+                )
                 if m3:
                     return m3.group("val").strip().strip('"')
                 return None
@@ -188,7 +196,11 @@ class MediaStore:
                 # 如果重命名失败，保持原文件
                 logger.warning("重命名文件失败，保留原名 %s", file_path)
 
-        final_mime = content_type or mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"
+        final_mime = (
+            content_type
+            or mimetypes.guess_type(str(file_path))[0]
+            or "application/octet-stream"
+        )
         logger.info(f"资源已保存: {url} -> {file_path} ({final_mime})")
 
         return file_path.absolute().as_uri()
@@ -200,13 +212,35 @@ class MediaStore:
         url: str,
         resource_type: str,
         original_name: Optional[str] = None,
-        timeout: int = 300,
-        retries: int = 2,
-        backoff_factor: float = 0.5,
+        timeout: int = None,
+        retries: int = None,
+        backoff_factor: float = None,
     ) -> str:
         """
         异步下载资源并保存，返回本地 file URL
         """
+        # 获取配置默认值
+        if timeout is None or retries is None or backoff_factor is None:
+            try:
+                from Backend.artificial_intelligence.config.ai_config import (
+                    get_ai_config,
+                )
+
+                config = get_ai_config()
+                if timeout is None:
+                    timeout = config.network.download_timeout
+                if retries is None:
+                    retries = config.network.download_retries
+                if backoff_factor is None:
+                    backoff_factor = config.network.download_backoff_factor
+            except Exception:
+                if timeout is None:
+                    timeout = 300
+                if retries is None:
+                    retries = 2
+                if backoff_factor is None:
+                    backoff_factor = 0.5
+
         ext = ".bin"
         if original_name:
             ext = Path(original_name).suffix or ext
@@ -234,7 +268,11 @@ class MediaStore:
         file_path = save_dir / temp_filename
 
         _, headers = await download_file_async(
-            url, file_path, timeout=timeout, retries=retries, backoff_factor=backoff_factor
+            url,
+            file_path,
+            timeout=timeout,
+            retries=retries,
+            backoff_factor=backoff_factor,
         )
 
         content_type = headers.get("Content-Type") or headers.get("content-type")
@@ -244,6 +282,7 @@ class MediaStore:
 
         real_ext = None
         if content_disp:
+
             def _parse_filename(cd: str) -> Optional[str]:
                 m = re.search(r"filename\*=(?P<val>[^;]+)", cd, flags=re.IGNORECASE)
                 if m:
@@ -255,10 +294,14 @@ class MediaStore:
                     except Exception:
                         pass
                     return val
-                m2 = re.search(r'filename\s*=\s*"(?P<val>[^"]+)"', cd, flags=re.IGNORECASE)
+                m2 = re.search(
+                    r'filename\s*=\s*"(?P<val>[^"]+)"', cd, flags=re.IGNORECASE
+                )
                 if m2:
                     return m2.group("val")
-                m3 = re.search(r'filename\s*=\s*(?P<val>[^;]+)', cd, flags=re.IGNORECASE)
+                m3 = re.search(
+                    r"filename\s*=\s*(?P<val>[^;]+)", cd, flags=re.IGNORECASE
+                )
                 if m3:
                     return m3.group("val").strip().strip('"')
                 return None
@@ -291,7 +334,11 @@ class MediaStore:
             except Exception:
                 logger.warning("重命名文件失败，保留原名 %s", file_path)
 
-        final_mime = content_type or mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"
+        final_mime = (
+            content_type
+            or mimetypes.guess_type(str(file_path))[0]
+            or "application/octet-stream"
+        )
         logger.info(f"资源已保存: {url} -> {file_path} ({final_mime})")
 
         return file_path.absolute().as_uri()

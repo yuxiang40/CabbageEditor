@@ -23,10 +23,37 @@ class ThreadSafeConversationStore:
 
     def __init__(
         self,
-        max_sessions: int = 10000,
-        session_ttl_seconds: int = 3600 * 24,  # 默认 24 小时过期
-        max_messages_per_session: int = 100,
+        max_sessions: int | None = None,
+        session_ttl_seconds: int | None = None,
+        max_messages_per_session: int | None = None,
     ) -> None:
+        # 获取配置默认值
+        if (
+            max_sessions is None
+            or session_ttl_seconds is None
+            or max_messages_per_session is None
+        ):
+            try:
+                from Backend.artificial_intelligence.config.ai_config import (
+                    get_ai_config,
+                )
+
+                config = get_ai_config()
+                if max_sessions is None:
+                    max_sessions = config.session.max_sessions
+                if session_ttl_seconds is None:
+                    session_ttl_seconds = config.session.ttl_seconds
+                if max_messages_per_session is None:
+                    max_messages_per_session = config.session.max_messages_per_session
+            except Exception:
+                # 回退到硬编码默认值
+                if max_sessions is None:
+                    max_sessions = 10000
+                if session_ttl_seconds is None:
+                    session_ttl_seconds = 86400
+                if max_messages_per_session is None:
+                    max_messages_per_session = 100
+
         self._lock = threading.RLock()
         self._sessions: Dict[str, List[BaseMessage]] = {}
         self._timestamps: Dict[str, float] = {}  # 记录最后访问时间

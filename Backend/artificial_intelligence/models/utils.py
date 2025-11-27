@@ -47,8 +47,8 @@ def resize_image_with_constraints(
     image_path: str | Path,
     target_width: int | None = None,
     target_height: int | None = None,
-    max_size: int = 2000,
-    min_size: int = 360,
+    max_size: int | None = None,
+    min_size: int | None = None,
 ) -> str:
     """
     调整图片分辨率，确保宽高在指定范围内
@@ -57,12 +57,29 @@ def resize_image_with_constraints(
         image_path: 图片路径
         target_width: 目标宽度（可选）
         target_height: 目标高度（可选）
-        max_size: 最大尺寸，默认 2000
-        min_size: 最小尺寸，默认 360
+        max_size: 最大尺寸（从CONFIG读取）
+        min_size: 最小尺寸（从CONFIG读取）
 
     Returns:
         调整后的图片路径（如果无需调整则返回原路径）
     """
+    # 获取配置默认值
+    if max_size is None or min_size is None:
+        try:
+            from Backend.artificial_intelligence.config.ai_config import get_ai_config
+
+            config = get_ai_config()
+            if max_size is None:
+                max_size = config.media.image_constraints.max_size
+            if min_size is None:
+                min_size = config.media.image_constraints.min_size
+        except Exception:
+            # 回退到硬编码默认值
+            if max_size is None:
+                max_size = 2000
+            if min_size is None:
+                min_size = 360
+
     image_path = Path(image_path)
     img = Image.open(image_path)
     w, h = img.size
@@ -206,18 +223,37 @@ class TaskPoller:
 
     def __init__(
         self,
-        interval: float = 5.0,
-        timeout: float = 600.0,
+        interval: float | None = None,
+        timeout: float | None = None,
         verbose: bool = True,
     ):
         """
         初始化任务轮询器
 
         Args:
-            interval: 轮询间隔（秒），默认 5 秒
-            timeout: 超时时间（秒），默认 600 秒（10 分钟）
+            interval: 轮询间隔（秒），从CONFIG读取
+            timeout: 超时时间（秒），从CONFIG读取
             verbose: 是否显示详细进度，默认 True
         """
+        # 获取配置默认值
+        if interval is None or timeout is None:
+            try:
+                from Backend.artificial_intelligence.config.ai_config import (
+                    get_ai_config,
+                )
+
+                config = get_ai_config()
+                if interval is None:
+                    interval = config.polling.default_interval
+                if timeout is None:
+                    timeout = float(config.polling.max_wait_seconds)
+            except Exception:
+                # 回退到硬编码默认值
+                if interval is None:
+                    interval = 5.0
+                if timeout is None:
+                    timeout = 600.0
+
         self.interval = interval
         self.timeout = timeout
         self.verbose = verbose
@@ -247,7 +283,9 @@ class TaskPoller:
         """
         if self.verbose:
             self.logger.info(f"开始轮询任务: {task_id}")
-            self.logger.debug(f"轮询间隔: {self.interval}秒, 超时时间: {self.timeout}秒")
+            self.logger.debug(
+                f"轮询间隔: {self.interval}秒, 超时时间: {self.timeout}秒"
+            )
 
         start_time = time.time()
         attempts = 0
