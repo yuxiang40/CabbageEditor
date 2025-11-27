@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 
-from typing import Any, Dict
+from typing import Any, Dict, List
 import logging
 
 from Backend.artificial_intelligence.config.ai_config import get_ai_config
@@ -31,57 +31,29 @@ def _extract_prompt_from_llm_content(data: Dict[str, Any]) -> str:
     return prompt
 
 
-def _extract_images(request_data: Dict[str, Any]) -> Dict[str, str | None]:
-    """从 llm_content 中提取图片 URL。
+def _extract_images(request_data: Dict[str, Any]) -> List[str]:
+    """从 llm_content 中提取图片 URL 列表。
 
     规则：
     1. 遍历 llm_content[0]["part"] 中的所有 image 类型 part。
-    2. 如果 part 的 content_text 包含分类关键词（product/scene），则归类。
-    3. 剩余未归类的图片按顺序填充：第一个为 product_url，第二个为 scene_url。
+    2. 按顺序收集所有图片 URL，图片用途由生成模型自行理解。
     """
     llm_content = request_data.get("llm_content", [])
     if not isinstance(llm_content, list) or not llm_content:
-        return {"product_url": None, "scene_url": None}
+        return []
 
     parts = llm_content[0].get("part", [])
-    image_parts = [p for p in parts if p.get("content_type") == "image"]
+    image_urls: List[str] = []
 
-    product_url = None
-    scene_url = None
-    remaining_parts = []
-
-    # 第一轮：根据 content_text 分类
-    for part in image_parts:
-        text = part.get("content_text", "").lower()
-        url = part.get("content_url")
-        if not url:
+    for part in parts:
+        if part.get("content_type") != "image":
             continue
+        url = part.get("content_url")
+        if url:
+            image_urls.append(url)
 
-        if "product" in text or "产品" in text:
-            if not product_url:
-                product_url = url
-            else:
-                # 如果已有 product_url，多余的放入 remaining
-                remaining_parts.append(url)
-        elif "scene" in text or "场景" in text or "背景" in text:
-            if not scene_url:
-                scene_url = url
-            else:
-                remaining_parts.append(url)
-        else:
-            remaining_parts.append(url)
-
-    # 第二轮：按默认顺序填充空缺
-    for url in remaining_parts:
-        if not product_url:
-            product_url = url
-        elif not scene_url:
-            scene_url = url
-        else:
-            break
-
-    logger.debug(f"图片分类结果: product_url={product_url}, scene_url={scene_url}")
-    return {"product_url": product_url, "scene_url": scene_url}
+    logger.debug(f"提取到图片 URL 列表: {image_urls}")
+    return image_urls
 
 
 def handle_image_generation(payload: Any) -> str:
@@ -106,15 +78,13 @@ def handle_image_generation(payload: Any) -> str:
 
         image_tool = tools[0]
 
-        # 提取图片 URL (禁止使用 parameter)
-        images = _extract_images(request_data)
-        product_url = images["product_url"]
-        scene_url = images["scene_url"]
-        logger.debug(f"提取到图片: product_url={product_url}, scene_url={scene_url}")
+        # 提取图片 URL 列表
+        image_urls = _extract_images(request_data)
+        logger.debug(f"提取到图片 URL 列表: {image_urls}")
 
         # 提取参数：图生图时忽略 aspect_ratio
         aspect_ratio = "1:1"
-        if not product_url and not scene_url:
+        if not image_urls:
             # 仅文生图时使用 aspect_ratio
             aspect_ratio = extract_parameter(request_data, "aspect_ratio", "1:1")
             # 兼容 resolution 参数
@@ -129,8 +99,7 @@ def handle_image_generation(payload: Any) -> str:
             result_json = image_tool.func(
                 prompt=prompt,
                 aspect_ratio=aspect_ratio,
-                product_url=product_url,
-                scene_url=scene_url,
+                image_urls=image_urls if image_urls else None,
             )
             session_id = sid  # 使用实际上下文 session
         logger.debug(f"image_tool 返回: {result_json}")

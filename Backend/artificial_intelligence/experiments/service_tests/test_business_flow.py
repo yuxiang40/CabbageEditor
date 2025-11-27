@@ -147,9 +147,7 @@ Response Adapter -> JSON Envelope.
         mock_client.generate.assert_called_with(
             prompt="A cute cat",
             aspect_ratio="16:9",
-            store=None,
-            product_url=None,
-            scene_url=None,
+            image_urls=None,
         )
 
     @patch(
@@ -358,13 +356,11 @@ Response Adapter -> JSON Envelope.
         self.assertEqual(part["content_url"], "http://mock.url/result.png")
         self.assertEqual(part["content_text"], "Combine these images")
 
-        # 6. Verify Client Call - Check if product_url and scene_url are correctly extracted
+        # 6. Verify Client Call - Check if image_urls are correctly extracted
         mock_client.generate.assert_called_with(
             prompt="Combine these images",
             aspect_ratio="1:1",  # Default
-            store=None,
-            product_url="http://img.com/product.png",
-            scene_url="http://img.com/scene.png",
+            image_urls=["http://img.com/product.png", "http://img.com/scene.png"],
         )
 
 

@@ -54,12 +54,10 @@ class LingyaImageClient(BaseAPIClient):
         *,
         prompt: str,
         aspect_ratio: str,
-        store,
-        product_url: Optional[str],
-        scene_url: Optional[str],
+        image_urls: Optional[List[str]] = None,
     ) -> Tuple[str, str]:
         """根据可用素材自动选择生成或编辑模式。返回 (image_url, mime_type)"""
-        images_data = self._collect_image_data(store, product_url, scene_url)
+        images_data = self._collect_image_data(image_urls)
         if images_data:
             return self._generate_with_images(prompt=prompt, images=images_data)
         return self._generate_from_text(prompt=prompt, aspect_ratio=aspect_ratio)
@@ -118,14 +116,12 @@ class LingyaImageClient(BaseAPIClient):
         raise RuntimeError("API未按预期返回URL字段。请检查response_format参数是否生效。")
 
     @staticmethod
-    def _collect_image_data(
-        store,
-        product_url: Optional[str],
-        scene_url: Optional[str],
-    ) -> List[str]:
+    def _collect_image_data(image_urls: Optional[List[str]]) -> List[str]:
         """收集图片数据，支持URL或本地路径，返回可用于API的图片数据列表"""
+        if not image_urls:
+            return []
         images: List[str] = []
-        for source in (product_url, scene_url):
+        for source in image_urls:
             if not source:
                 continue
             # 如果是HTTP(S) URL，直接使用
