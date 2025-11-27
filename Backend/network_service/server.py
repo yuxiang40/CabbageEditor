@@ -1,5 +1,6 @@
 import os
 import sys
+import json
 import uuid
 import logging
 import threading
@@ -24,6 +25,9 @@ try:
         handle_text_generation,
         handle_speech_generation,
         handle_music_generation,
+    )
+    from Backend.artificial_intelligence.service.integrated import (
+        handle_integrated_entrance_stream,
     )
 except Exception as e:  # noqa: BLE001
     AI_AVAILABLE = False
@@ -214,6 +218,77 @@ def api_ai_message():
         _track_request_end(failed=True)
         logging.exception("/api/ai/message 失败: %s", e)
         return jsonify({"code": 500, "msg": f"服务器错误：{e}"}), 500
+
+
+@app.post("/api/ai/message/stream")
+def api_ai_message_stream():
+    """
+    流式聊天接口
+    使用 Server-Sent Events (SSE) 格式返回流式响应
+    每个事件包含一个完整的 AIMessage + ToolMessage 组合
+
+    符合标准 JSON API 格式（llms.txt）：
+    - session_id: 会话标识（必需）
+    - error_code: 错误码（0表示成功）
+    - status_info: 状态信息
+    - llm_content: 内容数组
+    """
+    if not AI_AVAILABLE:
+        logging.error("[API: message/stream] AI 服务未加载")
+        return jsonify({"code": 503, "msg": "AI 服务未加载，无法处理 message"}), 503
+
+    _track_request_start()
+
+    # 提前获取 payload 和 session_id 用于错误处理
+    payload = request.get_json(silent=True) or {}
+    if not payload.get("session_id"):
+        payload["session_id"] = str(uuid.uuid4())
+
+    session_id = payload.get("session_id")
+
+    def generate_stream():
+        """生成 SSE 格式的流式响应"""
+        try:
+            logging.debug(
+                f"[API: message/stream] session_id: {session_id} | "
+                f"调用 handle_integrated_entrance_stream..."
+            )
+
+            # 流式处理 - handle_integrated_entrance_stream 返回标准 JSON 字符串
+            for response_json in handle_integrated_entrance_stream(payload):
+                # SSE 格式: data: {json}\n\n
+                yield f"data: {response_json}\n\n"
+
+            _track_request_end()
+            logging.info(
+                f"[API: message/stream] session_id: {session_id} | 流式响应完成"
+            )
+
+        except Exception as e:  # noqa: BLE001
+            _track_request_end(failed=True)
+            logging.exception(
+                f"[API: message/stream] session_id: {session_id} | 失败: %s", e
+            )
+            # 发送符合标准格式的错误响应
+            error_response = {
+                "session_id": session_id,
+                "error_code": 500,
+                "status_info": f"服务器错误：{str(e)}",
+                "llm_content": [],
+                "metadata": payload.get("metadata", {}),
+            }
+            yield f"data: {json.dumps(error_response, ensure_ascii=False)}\n\n"
+
+    return Response(
+        generate_stream(),
+        status=200,
+        mimetype="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",  # 禁用 Nginx 缓冲
+            "Connection": "keep-alive",
+        },
+    )
 
 
 @app.post("/api/ai/generate-image")

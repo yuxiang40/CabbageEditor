@@ -77,6 +77,25 @@ def run_agent(messages: List[BaseMessage]) -> Dict[str, Any]:
     return agent.invoke({"messages": messages})
 
 
+def stream_agent(messages: List[BaseMessage]):
+    """
+    流式运行 agent，逐步返回 AIMessage + 关联的 ToolMessage 组合
+
+    Args:
+        messages: LangChain BaseMessage 列表
+
+    Yields:
+        每个 yield 包含：{"messages": [AIMessage, ToolMessage, ...]}
+        - 每次 yield 一个完整的推理步骤（AI思考 + 工具调用结果）
+    """
+    agent = create_default_agent()
+
+    # 使用 stream_mode="updates" 获取每个节点的更新
+    for chunk in agent.stream({"messages": messages}, stream_mode="updates"):
+        # chunk 格式: {"node_name": {"messages": [new_messages]}}
+        yield chunk
+
+
 def fallback_completion(history: List[BaseMessage]) -> str:
     """
     备用完成方法：直接使用 LLM 而不经过 agent
@@ -117,5 +136,6 @@ def fallback_completion(history: List[BaseMessage]) -> str:
 __all__ = [
     "create_default_agent",
     "run_agent",
+    "stream_agent",
     "fallback_completion",
 ]

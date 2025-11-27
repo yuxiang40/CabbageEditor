@@ -50,6 +50,14 @@ class ImageGenerationInput(BaseModel):
             "默认为 1:1。"
         ),
     )
+    image_size: str = Field(
+        default="1K",
+        description=(
+            "图片尺寸设置。"
+            "支持的尺寸：1K, 2K, 4K。"
+            "默认为 1K。"
+        ),
+    )
     image_urls: List[str] = Field(
         default_factory=list,
         description=(
@@ -89,11 +97,13 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
         prompt: str,
         aspect_ratio: str = "1:1",
         image_urls: List[str] | None = None,
+        image_size: str = "1K",
     ) -> str:
         data = ImageGenerationInput(
             prompt=prompt,
             aspect_ratio=aspect_ratio,
             image_urls=image_urls or [],
+            image_size=image_size,
         )
 
         # print(prompt, aspect_ratio, image_urls)
@@ -108,6 +118,7 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
                 prompt=data.prompt,
                 aspect_ratio=data.aspect_ratio,
                 image_urls=data.image_urls if data.image_urls else None,
+                image_size=data.image_size,
             )
             # 通过存储适配器保存（本地模式下载，云端模式直接返回）
             return storage_adapter.save_from_url(
@@ -131,6 +142,7 @@ def load_image_tools(config: AIConfig) -> List[StructuredTool]:
                 file_id=file_id,
                 parameter={
                     "resolution": data.aspect_ratio,
+                    "image_size": data.image_size,
                     "text_type": "image_generation",
                 },
             )

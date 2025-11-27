@@ -94,12 +94,17 @@ def handle_image_generation(payload: Any) -> str:
                     aspect_ratio = res
         logger.debug(f"使用 aspect_ratio: {aspect_ratio}")
 
+        # 提取 image_size 参数（仅对 nano-banana-pro 模型有效）
+        image_size = extract_parameter(request_data, "image_size", "1K")
+        logger.debug(f"使用 image_size: {image_size}")
+
         with session_context(session_id) as sid:
             logger.debug(f"进入 session_context: {sid}")
             result_json = image_tool.func(
                 prompt=prompt,
                 aspect_ratio=aspect_ratio,
                 image_urls=image_urls if image_urls else None,
+                image_size=image_size,
             )
             session_id = sid  # 使用实际上下文 session
         logger.debug(f"image_tool 返回: {result_json}")
@@ -135,6 +140,8 @@ def handle_image_generation(payload: Any) -> str:
                 cleaned_param = {}
                 if "resolution" in original_param:
                     cleaned_param["resolution"] = original_param["resolution"]
+                if "image_size" in original_param:
+                    cleaned_param["image_size"] = original_param["image_size"]
                 if cleaned_param:
                     cleaned_part["parameter"] = cleaned_param
 
