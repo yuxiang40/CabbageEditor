@@ -16,6 +16,7 @@ from Backend.artificial_intelligence.service.common import (
     extract_parameter,
     parse_tool_response,
 )
+from Backend.artificial_intelligence.service.concurrency import session_concurrency
 
 logger = logging.getLogger(__name__)
 
@@ -49,13 +50,33 @@ def handle_text_generation(payload: Any) -> str:
     request_data: Dict[str, Any] = ensure_dict(payload)
     metadata = request_data.get("metadata", {})
     session_id = request_data.get("session_id", default_session_id())
+    cfg = get_ai_config()
+
+    # 使用统一的并发控制
+    with session_concurrency(session_id, cfg) as acquired:
+        if not acquired:
+            return build_error_response(
+                interface_type="text",
+                session_id=session_id,
+                metadata=metadata,
+                exc=RuntimeError("并发繁忙，请稍后重试"),
+            )
+        return _handle_text_generation_inner(request_data, session_id, metadata, cfg)
+
+
+def _handle_text_generation_inner(
+    request_data: Dict[str, Any],
+    session_id: str,
+    metadata: Dict[str, Any],
+    cfg,
+) -> str:
+    """文本生成内部实现（在并发控制内执行）"""
     try:
         logger.debug(f"收到文本生成请求: {request_data}")
         text_type = extract_parameter(request_data, "text_type", "product")
         if text_type not in ["product", "marketing", "creative"]:
             raise ValueError(f"不支持的文案类型: {text_type}")
 
-        cfg = get_ai_config()
         from Backend.artificial_intelligence.tools.text_tools import load_text_tools
 
         tools = load_text_tools(cfg)

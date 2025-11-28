@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from Backend.artificial_intelligence.config.ai_config import AIConfig, ProviderConfig
 from Backend.artificial_intelligence.models.client_music import SunoMusicClient
 from Backend.artificial_intelligence.service.context import get_current_session
-from Backend.artificial_intelligence.service.file_registry import get_file_registry
+from Backend.artificial_intelligence.service.media_registry import get_media_registry
 from Backend.artificial_intelligence.service.storage_adapter import get_storage_adapter
 from Backend.artificial_intelligence.tools.response_adapter import (
     build_part,
@@ -105,7 +105,7 @@ def load_music_tools(config: AIConfig):
                 _MUSIC_CLIENT_CACHE = SunoMusicClient(provider)
 
     client = _MUSIC_CLIENT_CACHE
-    file_registry = get_file_registry()
+    media_registry = get_media_registry()
     storage_adapter = get_storage_adapter()
 
     def _generate_bgm(
@@ -228,10 +228,11 @@ def load_music_tools(config: AIConfig):
             for extra_item in audio_items[1:]:
                 # 为每个额外音频创建一个简单任务，直接返回 URL
                 extra_url = extra_item["url"]
-                extra_fid = file_registry.submit(
+                extra_fid = media_registry.submit(
                     task_fn=lambda u=extra_url: u,
                     resource_type="audio",
                     session_id=session_id,
+                    content_text=extra_item.get("title", ""),
                 )
                 extra_file_ids.append(
                     {
@@ -252,10 +253,11 @@ def load_music_tools(config: AIConfig):
 
         try:
             # 提交任务到注册表，立即返回 file_id
-            file_id = file_registry.submit(
+            file_id = media_registry.submit(
                 task_fn=task,
                 resource_type="audio",
                 session_id=session_id,
+                content_text=data.prompt,
             )
 
             # 构建 part，使用 file_id（content_url 为 fileid://{id}，延迟解析）

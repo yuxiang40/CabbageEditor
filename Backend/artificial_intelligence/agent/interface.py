@@ -5,7 +5,7 @@ from typing import Any, Dict, List
 from langchain_core.messages import HumanMessage, AIMessage, ToolMessage
 
 from Backend.artificial_intelligence.agent.executor import run_agent, fallback_completion
-from Backend.artificial_intelligence.agent.media_history import get_media_history_store
+from Backend.artificial_intelligence.service.media_registry import get_media_registry
 from Backend.artificial_intelligence.agent.conversation import (
     default_session_id,
     get_history,
@@ -35,8 +35,8 @@ def process_chat_request(payload: Any) -> Dict[str, Any]:
     # 2. 获取原始输入 parts
     raw_parts = extract_user_parts(payload)
 
-    # 3. 获取媒体历史存储
-    media_store = get_media_history_store()
+    # 3. 获取媒体资源注册表
+    media_registry = get_media_registry()
 
     human_content_blocks: List[Dict[str, Any]] = []
     artificial_tool_messages: List[ToolMessage] = []
@@ -61,7 +61,9 @@ def process_chat_request(payload: Any) -> Dict[str, Any]:
                     # [修正] 传入 session_id，确保伪造工具消息的上下文正确
                     tool_msg = wrap_part_as_tool_message(part, session_id)
                     artificial_tool_messages.append(tool_msg)
-                    human_content_blocks[0]["text"] += f"[PS: 前文的工具信息包含上传的{c_type}。如果有工具需要使用这个{c_type}，\
+                    # [修正] 确保有文本块存在再追加提示
+                    if human_content_blocks:
+                        human_content_blocks[0]["text"] += f"[PS: 前文的工具信息包含上传的{c_type}。如果有工具需要使用这个{c_type}，\
 请从工具消息中获取对应的URL。]"
                 else:
                     if c_type == "image":
@@ -70,16 +72,19 @@ def process_chat_request(payload: Any) -> Dict[str, Any]:
                         )
 
     # 5. 获取历史媒体资源（不含当前轮次），构建汇总 ToolMessage
-    media_history_parts = media_store.get_recent(session_id)
+    # 使用 get_session_parts 获取已解析的媒体记录
+    media_history_parts = media_registry.get_session_parts(
+        session_id, resolved_only=True
+    )
     media_history_message: List[ToolMessage] = []
     if media_history_parts:
         media_history_message = [
             build_media_history_tool_message(media_history_parts, session_id)
         ]
 
-    # 6. 将用户上传的媒体追加到历史（source="upload"）—— 放在获取历史之后
+    # 6. 将用户上传的媒体注册到媒体注册表（分配 file_id）
     if uploaded_media_parts:
-        media_store.append(session_id, uploaded_media_parts, source="upload")
+        media_registry.register_uploads(session_id, uploaded_media_parts)
 
     if not human_content_blocks:
         human_content_blocks.append({"type": "text", "text": "[Attachment Uploaded]"})
@@ -102,10 +107,13 @@ def process_chat_request(payload: Any) -> Dict[str, Any]:
 
     messages = state.get("messages", [])
 
-    # 8. 提取工具产生的媒体资源并追加到历史（source="tool"）
+    # 8. 提取工具产生的媒体资源并注册到媒体注册表
+    # 工具产生的媒体已经通过 submit() 注册，这里只需要确保它们被正确追踪
     tool_media_parts = extract_tool_media_parts(messages)
     if tool_media_parts:
-        media_store.append(session_id, tool_media_parts, source="tool")
+        # 工具产生的媒体如果尚未注册，这里进行注册
+        # 注意：大多数情况下工具已经通过 submit() 注册，这里是备用路径
+        media_registry.register_uploads(session_id, tool_media_parts)
 
     history_extension = extract_assistant_messages(messages)
 

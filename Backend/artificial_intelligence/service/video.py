@@ -14,6 +14,7 @@ from Backend.artificial_intelligence.service.common import (
     extract_parameter,
     parse_tool_response,
 )
+from Backend.artificial_intelligence.service.concurrency import session_concurrency
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,27 @@ def handle_video_generation(payload: Any) -> str:
     request_data: Dict[str, Any] = ensure_dict(payload)
     session_id = request_data.get("session_id") or "default"
     metadata = request_data.get("metadata", {})
+    cfg = get_ai_config()
+
+    # 使用统一的并发控制
+    with session_concurrency(session_id, cfg) as acquired:
+        if not acquired:
+            return build_error_response(
+                interface_type="video",
+                session_id=session_id,
+                metadata=metadata,
+                exc=RuntimeError("并发繁忙，请稍后重试"),
+            )
+        return _handle_video_generation_inner(request_data, session_id, metadata, cfg)
+
+
+def _handle_video_generation_inner(
+    request_data: Dict[str, Any],
+    session_id: str,
+    metadata: Dict[str, Any],
+    cfg,
+) -> str:
+    """视频生成内部实现（在并发控制内执行）"""
     try:
         logger.debug(f"收到视频生成请求: {request_data}")
         extracted = _extract_prompt_and_image(request_data)
@@ -54,10 +76,11 @@ def handle_video_generation(payload: Any) -> str:
 
         resolution = extract_parameter(request_data, "resolution", "720P")
         prompt_extend = extract_parameter(request_data, "prompt_extend", True)
-        logger.debug(f"视频生成参数: prompt={prompt}, image_url={image_url}, resolution={resolution},\
- prompt_extend={prompt_extend}")
+        logger.debug(
+            f"视频生成参数: prompt={prompt}, image_url={image_url}, resolution={resolution},\
+ prompt_extend={prompt_extend}"
+        )
 
-        cfg = get_ai_config()
         from Backend.artificial_intelligence.tools.media.video_tools import (
             load_video_tools,
         )

@@ -17,6 +17,7 @@ def _get_network_defaults():
     """获取网络配置默认值"""
     try:
         from Backend.artificial_intelligence.config.ai_config import get_ai_config
+
         config = get_ai_config()
         return {
             "timeout": config.network.download_timeout,
@@ -49,8 +50,10 @@ def download_file(
     timeout = timeout if timeout is not None else defaults["timeout"]
     chunk_size = chunk_size if chunk_size is not None else defaults["chunk_size"]
     retries = retries if retries is not None else defaults["retries"]
-    backoff_factor = backoff_factor if backoff_factor is not None else defaults["backoff_factor"]
-    
+    backoff_factor = (
+        backoff_factor if backoff_factor is not None else defaults["backoff_factor"]
+    )
+
     attempt = 0
     last_exc = None
     while attempt <= retries:
@@ -98,8 +101,10 @@ async def download_file_async(
     timeout = timeout if timeout is not None else defaults["timeout"]
     chunk_size = chunk_size if chunk_size is not None else defaults["chunk_size"]
     retries = retries if retries is not None else defaults["retries"]
-    backoff_factor = backoff_factor if backoff_factor is not None else defaults["backoff_factor"]
-    
+    backoff_factor = (
+        backoff_factor if backoff_factor is not None else defaults["backoff_factor"]
+    )
+
     attempt = 0
     last_exc = None
     while attempt <= retries:

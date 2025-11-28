@@ -110,12 +110,12 @@ def resolve_parts(parts: List[Dict[str, Any]], timeout: float = 600.0) -> List[D
 
     解析逻辑:
     - 识别 content_url 以 fileid:// 开头的 part
-    - 调用 file_registry.resolve() 获取真实 URL
+    - 调用 media_registry.resolve() 获取真实 URL
     - 如果返回值包含 extra_file_ids，递归解析所有附加文件
     """
-    from Backend.artificial_intelligence.service.file_registry import get_file_registry
+    from Backend.artificial_intelligence.service.media_registry import get_media_registry
 
-    registry = get_file_registry()
+    registry = get_media_registry()
     resolved_parts = []
 
     for part in parts:

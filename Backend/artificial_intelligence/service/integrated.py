@@ -15,11 +15,13 @@ from Backend.artificial_intelligence.agent.executor import (
     stream_agent,
 )
 from Backend.artificial_intelligence.agent.interface import process_chat_request
+from Backend.artificial_intelligence.config.ai_config import get_ai_config
 from Backend.artificial_intelligence.service.common import (
     ensure_dict,
     build_error_response,
     build_success_response,
 )
+from Backend.artificial_intelligence.service.concurrency import session_concurrency
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +99,27 @@ def handle_integrated_entrance(payload: Any) -> str:
     """
     request_data: Dict[str, Any] = ensure_dict(payload)
     metadata = request_data.get("metadata", {})
+    session_id = request_data.get("session_id", "default")
+    cfg = get_ai_config()
 
+    # 使用统一的并发控制
+    with session_concurrency(session_id, cfg) as acquired:
+        if not acquired:
+            return build_error_response(
+                interface_type="integrated",
+                session_id=session_id,
+                metadata=metadata,
+                exc=RuntimeError("并发繁忙，请稍后重试"),
+            )
+        return _handle_integrated_entrance_inner(request_data, session_id, metadata)
+
+
+def _handle_integrated_entrance_inner(
+    request_data: Dict[str, Any],
+    session_id: str,
+    metadata: Dict[str, Any],
+) -> str:
+    """统一聊天接口内部实现（在并发控制内执行）"""
     try:
         logger.info("收到 integrated 请求")
         logger.debug(f"请求详情: {request_data}")
@@ -228,7 +250,33 @@ def handle_integrated_entrance_stream(payload: Any):
     """
     request_data: Dict[str, Any] = ensure_dict(payload)
     metadata = request_data.get("metadata", {})
+    session_id = request_data.get("session_id", "default")
+    cfg = get_ai_config()
 
+    # 使用统一的并发控制
+    with session_concurrency(session_id, cfg) as acquired:
+        if not acquired:
+            error_response = build_error_response(
+                interface_type="integrated",
+                session_id=session_id,
+                metadata=metadata,
+                exc=RuntimeError("并发繁忙，请稍后重试"),
+            )
+            yield error_response
+            return
+
+        # 在并发控制内执行流式处理
+        yield from _handle_integrated_entrance_stream_inner(
+            request_data, session_id, metadata
+        )
+
+
+def _handle_integrated_entrance_stream_inner(
+    request_data: Dict[str, Any],
+    session_id: str,
+    metadata: Dict[str, Any],
+):
+    """流式统一聊天接口内部实现（在并发控制内执行）"""
     try:
         logger.info("收到 integrated stream 请求")
         logger.debug(f"请求详情: {request_data}")
@@ -237,26 +285,28 @@ def handle_integrated_entrance_stream(payload: Any):
             raise ValueError("llm_content 不能为空")
 
         # 获取 session_id 和准备历史
-        from Backend.artificial_intelligence.agent.interface import (
+        from Backend.artificial_intelligence.agent.protocol import (
             extract_session_id,
             extract_user_parts,
             wrap_part_as_tool_message,
             build_media_history_tool_message,
             USE_ARTIFICIAL_TOOL_FOR_MEDIA,
             file_url_to_data_uri,
+            extract_tool_media_parts,
         )
         from Backend.artificial_intelligence.agent.conversation import (
             default_session_id,
             get_history,
+            update_history,
         )
-        from Backend.artificial_intelligence.agent.media_history import (
-            get_media_history_store,
+        from Backend.artificial_intelligence.service.media_registry import (
+            get_media_registry,
         )
 
         session_id = extract_session_id(request_data, default_session_id())
         stored_history = get_history(session_id)
         raw_parts = extract_user_parts(request_data)
-        media_store = get_media_history_store()
+        media_registry = get_media_registry()
 
         # 构建用户消息
         human_content_blocks: List[Dict[str, Any]] = []
@@ -289,15 +339,19 @@ def handle_integrated_entrance_stream(payload: Any):
                                 }
                             )
 
-        media_history_parts = media_store.get_recent(session_id)
+        # 获取历史媒体资源
+        media_history_parts = media_registry.get_session_parts(
+            session_id, resolved_only=True
+        )
         media_history_message: List[ToolMessage] = []
         if media_history_parts:
             media_history_message = [
                 build_media_history_tool_message(media_history_parts, session_id)
             ]
 
+        # 注册用户上传的媒体
         if uploaded_media_parts:
-            media_store.append(session_id, uploaded_media_parts, source="upload")
+            media_registry.register_uploads(session_id, uploaded_media_parts)
 
         if not human_content_blocks:
             human_content_blocks.append(
@@ -379,23 +433,16 @@ def handle_integrated_entrance_stream(payload: Any):
             logger.debug(f"[Stream] Yield 最终响应: {response}")
             yield response
 
-        # 更新历史
-        from Backend.artificial_intelligence.agent.conversation import update_history
-        from Backend.artificial_intelligence.agent.protocol import (
-            extract_tool_media_parts,
-        )
-
-        # 提取工具生成的媒体
+        # 提取工具生成的媒体并注册
         tool_media_parts = extract_tool_media_parts(accumulated_messages)
         if tool_media_parts:
-            media_store.append(session_id, tool_media_parts, source="tool")
+            media_registry.register_uploads(session_id, tool_media_parts)
 
         # 保存历史
         update_history(session_id, accumulated_messages)
         logger.info("integrated stream 请求处理完成")
 
     except Exception as exc:
-        session_id = request_data.get("session_id", "default")
         logger.error(f"处理 integrated stream 入口异常: {exc}", exc_info=True)
         error_response = build_error_response(
             interface_type="integrated",

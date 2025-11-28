@@ -14,7 +14,7 @@ from Backend.artificial_intelligence.config.ai_config import AIConfig
 from Backend.artificial_intelligence.models.client_speech import TTSClient
 from Backend.artificial_intelligence.models.speech_config import AppConfig, AudioConfig
 from Backend.artificial_intelligence.service.context import get_current_session
-from Backend.artificial_intelligence.service.file_registry import get_file_registry
+from Backend.artificial_intelligence.service.media_registry import get_media_registry
 from Backend.artificial_intelligence.service.storage_adapter import get_storage_adapter
 from Backend.artificial_intelligence.tools.response_adapter import (
     build_part,
@@ -92,7 +92,7 @@ def load_speech_tools(config: AIConfig):
                 _SPEECH_CLIENT_CACHE = TTSClient(app_config)
 
     speech_client = _SPEECH_CLIENT_CACHE
-    file_registry = get_file_registry()
+    media_registry = get_media_registry()
     storage_adapter = get_storage_adapter()
 
     def _text_to_speech(
@@ -201,7 +201,7 @@ def load_speech_tools(config: AIConfig):
 
         try:
             # 提交任务到注册表，立即返回 file_id
-            file_id = file_registry.submit(
+            file_id = media_registry.submit(
                 task_fn=task,
                 resource_type="audio",
                 session_id=session_id,

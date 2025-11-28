@@ -149,14 +149,11 @@ class AIConfig:
 #### 4. agent/conversation_store.py
 - ✅ `ThreadSafeConversationStore.__init__()`: 使用 `config.session.*`
 
-#### 5. agent/media_history.py
-- ✅ `MediaHistoryStore.__init__()`: 使用 `config.session.*`
-
-#### 6. tools/media/speech_tools.py
+#### 5. tools/media/speech_tools.py
 - ✅ `TextToSpeechInput`: 使用配置默认值
 - ✅ `_text_to_speech()`: 使用 `config.media.audio.*` 和 `config.polling.speech_interval`
 
-#### 7. tools/media/music_tools.py
+#### 6. tools/media/music_tools.py
 - ✅ `TextToBGMInput`: 使用配置默认值
 - ✅ `_generate_bgm()`: 使用 `config.polling.*`
 
