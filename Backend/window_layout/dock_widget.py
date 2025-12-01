@@ -296,31 +296,10 @@ class RouteDockWidget(QDockWidget):
         """
         self.setStyleSheet(self.round_corner_stylesheet)
 
+    @Slot(str, str)
     def _on_msg_to_dock(self, route_name, json_data):
         if route_name == self.name:
             self.send_message_to_dock(json_data)
-
-    def _on_create_route(self, route_name, route_path, position, float_position, size):
-        """创建新的 Dock - 直接调用 CentralManager"""
-        try:
-            if hasattr(self.central_manager, "create_dock"):
-                self.central_manager.create_dock(
-                    route_name, route_path, position, float_position, size
-                )
-            else:
-                logger.error("CentralManager 没有 create_dock 方法")
-        except Exception as e:
-            logger.exception(f"_on_create_route 处理失败：{e}")
-
-    def _on_remove_route(self, route_name):
-        """删除 Dock - 直接调用 CentralManager"""
-        try:
-            if hasattr(self.central_manager, "remove_dock"):
-                self.central_manager.remove_dock(route_name)
-            else:
-                logger.error("CentralManager 没有 remove_dock 方法")
-        except Exception as e:
-            logger.exception(f"_on_remove_route 处理失败：{e}")
 
     def setup_web_channel(self):
 
@@ -331,16 +310,21 @@ class RouteDockWidget(QDockWidget):
             self.browser,
             self.central_manager,
             shared_services=self.Main_Window.shared_services,
-            on_create_route=self._on_create_route,
-            on_remove_route=self._on_remove_route,
             on_message_to_dock=self._on_msg_to_dock,
             extra_objects={"dockBridge": drag_bridge},
         )
         self.services = getattr(self._webchannel_ctx, "services", {}) or {}
 
-        # 确保在设置 WebChannel 之后再加载页面，这样前端能拿到 dockBridge
+        # 向 AppService 注册定向监听器
         try:
-            # 使用 SingleShotConnection 避免 lambda 捕获 self 导致内存泄漏
+            app_service = self.services.get("appService")
+            if app_service is not None:
+                app_service.register_listener(self.name, self)
+        except Exception:
+            pass
+
+        # 设置 WebChannel 之后再加载页面
+        try:
             self.browser.loadFinished.connect(
                 lambda ok, name=self.name: self.browser.page().runJavaScript(
                     "window.__dockRouteName = {};".format(json.dumps(name))
@@ -354,43 +338,42 @@ class RouteDockWidget(QDockWidget):
         self.central_manager.register_dock(self.name, self)
 
     def closeEvent(self, event):
-        """
-        【核心修改】
-        所有清理工作都在这里完成。
-        一旦窗口被请求关闭，立刻切断所有连接，防止任何后续的信号或崩溃。
-        """
-        logger.info(f"[Dock关闭] 开始安全清理: {self.name}")
+        """关闭事件 - 清理所有资源，切断连接，防止后续信号回调崩溃"""
+        logger.info(f"[Dock关闭] 开始清理: {self.name}")
 
-        # 1. 最优先：拆除 WebChannel，防止 JS 继续调用 Python
+        # 1. 拆除 WebChannel
         if getattr(self, "_webchannel_ctx", None):
             try:
-                # 导入你修改后的 teardown 函数
                 teardown_webchannel_for_view(self.browser, self._webchannel_ctx)
                 self._webchannel_ctx = None
             except Exception as e:
                 logger.error(f"WebChannel 清理失败: {e}")
 
-        # 2. 断开所有 Python 信号，防止外部服务（如 AI）回调已销毁的对象
+        # 2. 注销 AppService listener
+        try:
+            app_service = getattr(self, 'services', {}).get('appService')
+            if app_service is not None:
+                app_service.unregister_listener(self.name)
+        except Exception:
+            pass
+
+        # 3. 断开信号连接
         self._disconnect_signals()
 
-        # 3. 停止工作线程
+        # 4. 停止工作线程
         self._stop_worker_threads()
 
-        # 4. 清理 WebEngine 资源 (这是解决 Expect troubles 的关键)
-        # 显式把 page 和 profile 的关系解开
+        # 5. 清理 WebEngine 资源
         if self.browser:
             try:
-                # 先把 WebChannel 设为 None (双重保险)
                 if self.browser.page():
                     self.browser.page().setWebChannel(None)
-
-                # 停止加载
                 self.browser.stop()
-                self.browser.setPage(None)  # 剥离 Page
+                self.browser.setPage(None)
             except Exception:
                 pass
 
-        # 5. 从管理器注销
+        # 6. 从管理器注销
         if hasattr(self, "central_manager") and self.central_manager:
             try:
                 self.central_manager.delete_dock(self.name)
@@ -420,13 +403,11 @@ class RouteDockWidget(QDockWidget):
         ai_service = self.services.get("aiService")
         if ai_service is not None:
             try:
-                # 使用新统一命名信号
                 ai_service.ai_inference_completed.connect(self.send_ai_message_to_js)
             except Exception:
                 logger.exception("Failed to connect ai_service response")
 
         self.topLevelChanged.connect(self.handle_top_level_change)
-        # self.destroyed.connect(self.cleanup_resources)
 
     def dock_event(self, event_type, event_data):
         try:
@@ -495,6 +476,14 @@ class RouteDockWidget(QDockWidget):
     def send_message_to_dock(self, json_data):
         self.dock_event("dockData", json_data)
 
+    @Slot(str)
+    def receive_message(self, json_data: str) -> None:
+        """由 AppService 的定向调用触发，直接把数据发送到 JS 端（等价于收到广播但不需要过滤）。"""
+        try:
+            self.send_message_to_dock(json_data)
+        except Exception:
+            logger.exception("receive_message failed")
+
     def send_ai_message_to_js(self, message):
         try:
             if not isinstance(message, str):
@@ -513,246 +502,17 @@ class RouteDockWidget(QDockWidget):
 
     def _disconnect_signals(self):
         """断开所有信号连接，防止清理过程中的回调"""
-        logger.info("[Dock清理] 开始清理: %s", self.name)
-
         try:
-            # 断开 aiService 的信号（使用新统一命名信号）
             ai_service = self.services.get("aiService")
             if ai_service is not None:
                 try:
                     ai_service.ai_inference_completed.disconnect(self.send_ai_message_to_js)
-                    logger.debug("[Dock清理] 已断开 aiService 信号")
                 except (RuntimeError, TypeError):
                     pass
         except Exception:
             pass
 
         try:
-            # 断开 topLevelChanged 信号
             self.topLevelChanged.disconnect(self.handle_top_level_change)
-            logger.debug("[Dock清理] 已断开 topLevelChanged 信号")
         except (RuntimeError, TypeError):
             pass
-
-    # def _cleanup_webchannel(self):
-    #     """清理 WebChannel 连接"""
-    #     if getattr(self, "_webchannel_ctx", None):
-    #         try:
-    #             teardown_webchannel_for_view(self.browser, self._webchannel_ctx)
-    #             self._webchannel_ctx = None
-    #             logger.info("[Dock清理] WebChannel 已释放")
-    #         except Exception as e:
-    #             logger.exception("[Dock清理] WebChannel 释放失败")
-
-    # def _cleanup_web_page(self):
-    #     """清理 Web 页面：断开引用并标记删除，同时保存正在删除的 page 对象供后续检查"""
-    #     if hasattr(self, "page") and self.page:
-    #         try:
-    #             page_obj = self.page
-    #             # 断开 page 与父对象关系并标记删除
-    #             try:
-    #                 page_obj.setParent(None)
-    #             except Exception:
-    #                 pass
-    #             try:
-    #                 page_obj.deleteLater()
-    #             except Exception:
-    #                 pass
-
-    #             # 保留对正在删除 page 的引用，供 later 检测/连接使用
-    #             self._page_being_deleted = page_obj
-    #             self.page = None
-    #             logger.info("[Dock清理] Web页面已标记删除")
-    #         except Exception as e:
-    #             logger.exception("[Dock清理] Web页面释放失败")
-
-    # def _cleanup_profile(self):
-    #     """清理 WebEngine Profile：在关联的 Page 完全销毁后再删除 Profile"""
-    #     if getattr(self, "profile", None) is not None:
-    #         try:
-    #             try:
-    #                 self.profile.clearHttpCache()
-    #             except Exception:
-    #                 pass
-
-    #             profile_to_delete = self.profile
-    #             self.profile = None
-
-    #             # 如果我们知道有一个正在被删除的 page，等它 destroyed 信号后再删除 profile
-    #             page_obj = getattr(self, '_page_being_deleted', None)
-    #             if page_obj is not None:
-    #                 try:
-    #                     def _delete_profile_after_page(_=None, p=profile_to_delete):
-    #                         try:
-    #                             p.deleteLater()
-    #                             logger.info("[Dock清理] Profile 已在 page 销毁后删除")
-    #                         except Exception as e:
-    #                             logger.exception("[Dock清理] Profile 删除失败")
-
-    #                     # Connect the destroyed signal. If the object is already scheduled for deletion,
-    #                     # destroyed will still be emitted and our slot will run.
-    #                     page_obj.destroyed.connect(_delete_profile_after_page)
-    #                     logger.info("[Dock清理] Profile 的删除已绑定到 page.destroyed 信号")
-
-    #                     # 保留弱引用说明：一旦处理完可以移除引用
-    #                     QTimer.singleShot(500, lambda: setattr(self, '_page_being_deleted', None))
-    #                 except Exception as e:
-    #                     # Fallback: delete profile after a short timeout
-    #                     logger.exception("[Dock清理] 无法绑定 destroyed 信号，改用延迟删除")
-    #                     QTimer.singleShot(100, lambda p=profile_to_delete: (p.deleteLater(), logger.info("[Dock清理] Profile 已延迟删除")))
-    #             else:
-    #                 # 没有 page 在删除，直接删除 profile
-    #                 try:
-    #                     profile_to_delete.deleteLater()
-    #                     logger.info("[Dock清理] Profile 已删除")
-    #                 except Exception as e:
-    #                     logger.exception("[Dock清理] Profile 删除失败")
-
-    #             logger.info("[Dock清理] Profile 已安排删除流程")
-    #         except Exception as e:
-    #             logger.exception("[Dock清理] Profile 释放失败")
-
-    # def _cleanup_browser(self):
-    #     """清理浏览器 Widget"""
-    #     if hasattr(self, "browser") and self.browser:
-    #         try:
-    #             # 先断开浏览器的 Page 引用
-    #             try:
-    #                 self.browser.setPage(None)
-    #             except Exception:
-    #                 pass
-
-    #             self.browser.deleteLater()
-    #             logger.info("[Dock清理] 浏览器已标记删除")
-    #         except Exception as e:
-    #             logger.exception("[Dock清理] 浏览器释放失败")
-
-    # def _unregister_from_manager(self):
-    #     """从管理器注销"""
-    #     try:
-    #         if hasattr(self, "central_manager") and self.central_manager:
-    #             self.central_manager.delete_dock(self.name)
-    #             logger.info("[Dock清理] 已从管理器注销")
-    #     except Exception as e:
-    #         logger.exception("[Dock清理] 注销失败")
-
-    # def closeEvent(self, event):
-    #     """关闭事件处理 - 清理工作线程"""
-    #     logger.info("[Dock关闭] 触发关闭事件: %s", self.name)
-
-    #     try:
-    #         self._stop_worker_threads()
-    #     except Exception as e:
-    #         logger.exception("[Dock关闭] 线程清理异常: %s", self.name)
-
-    #     # 调用父类的关闭事件
-    #     super(RouteDockWidget, self).closeEvent(event)
-
-
-# class DockCleanupWidget(QWidget):
-#     CLEANUP_DELAY = 50
-#     def __init__(self, browser, name, central_manager):
-#         super(DockCleanupWidget, self).__init__()
-#         self.central_manager = central_manager
-#         self.browser = browser
-#         self.dock_name = name
-#         self.dock = self.central_manager.docks.get(name)
-
-#         if self.dock:
-#             logger.info("[Dock清理器] 开始清理: %s", name)
-#             self._start_cleanup()
-#         else:
-#             logger.info("[Dock清理器] Dock 不存在: %s", name)
-
-#     def _start_cleanup(self):
-#         """启动清理流程"""
-#         self.dock.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-#         QTimer.singleShot(0, self._cleanup_content)
-
-#     def _cleanup_content(self):
-#         """步骤1: 清理 Dock 内容"""
-#         logger.info("[Dock清理器] [步骤1/3] 开始清理内容: %s", self.dock_name)
-
-#         try:
-#             if not self._is_dock_valid():
-#                 logger.info("[Dock清理器] [步骤1/3] Dock 已失效，跳过内容清理: %s", self.dock_name)
-#                 QTimer.singleShot(self.CLEANUP_DELAY, self._cleanup_dock_widget)
-#                 return
-
-#             content = self.dock.widget()
-#             if content:
-#                 logger.info("[Dock清理器] [步骤1/3] 清理内容 Widget: %s", self.dock_name)
-#                 content.hide()
-
-#                 # 清理 WebChannel
-#                 try:
-#                     if hasattr(content, 'page') and content.page():
-#                         content.page().setWebChannel(None)
-#                         logger.info("[Dock清理器] [步骤1/3] WebChannel 已清理: %s", self.dock_name)
-#                 except RuntimeError:
-#                     pass
-
-#                 content.setParent(None)
-#                 logger.info("[Dock清理器] [步骤1/3] 内容 Widget 已移除: %s", self.dock_name)
-#             else:
-#                 logger.info("[Dock清理器] [步骤1/3] 无内容 Widget: %s", self.dock_name)
-#         except Exception as e:
-#             logger.exception("[Dock清理器] [步骤1/3] 内容清理失败: %s", self.dock_name)
-
-#         # 继续下一步
-#         logger.info("[Dock清理器] [步骤1/3] 完成，等待 %dms 后进入步骤2: %s", self.CLEANUP_DELAY, self.dock_name)
-#         QTimer.singleShot(self.CLEANUP_DELAY, self._cleanup_dock_widget)
-
-#     def _cleanup_dock_widget(self):
-#         """步骤2: 清理 Dock 本身"""
-#         logger.info("[Dock清理器] [步骤2/3] 开始清理 Dock Widget: %s", self.dock_name)
-
-#         try:
-#             if self._is_dock_valid():
-#                 if self.dock.isVisible():
-#                     logger.info("[Dock清理器] [步骤2/3] 隐藏并删除 Dock: %s", self.dock_name)
-#                     self.dock.hide()
-#                     self.dock.setParent(None)
-#                     self.dock.deleteLater()
-#                     logger.info("[Dock清理器] [步骤2/3] Dock 已标记删除: %s", self.dock_name)
-#                 else:
-#                     logger.info("[Dock清理器] [步骤2/3] Dock 已隐藏，仅删除: %s", self.dock_name)
-#                     self.dock.setParent(None)
-#                     self.dock.deleteLater()
-#             else:
-#                 logger.info("[Dock清理器] [步骤2/3] Dock 已失效: %s", self.dock_name)
-#         except RuntimeError as e:
-#             logger.exception("[Dock清理器] [步骤2/3] Dock 已提前删除")
-#         except Exception as e:
-#             logger.exception("[Dock清理器] [步骤2/3] Dock 删除失败: %s", self.dock_name)
-
-#         # 从管理器移除
-#         self._unregister_dock()
-
-#         # 继续下一步
-#         logger.info("[Dock清理器] [步骤2/3] 完成，等待 %dms 后进入步骤3: %s", self.CLEANUP_DELAY, self.dock_name)
-#         QTimer.singleShot(self.CLEANUP_DELAY, self._finalize_cleanup)
-
-#     def _unregister_dock(self):
-#         """从管理器注销 Dock"""
-#         try:
-#             if self.dock_name in self.central_manager.docks:
-#                 del self.central_manager.docks[self.dock_name]
-#                 logger.info("[Dock清理器] 已从管理器注销: %s", self.dock_name)
-#         except Exception as e:
-#             logger.exception("[Dock清理器] 注销失败: %s", self.dock_name)
-
-#     def _finalize_cleanup(self):
-#         """步骤3: 最终确认"""
-#         logger.info("[Dock清理器] [步骤3/3] 最终清理: %s", self.dock_name)
-
-#         # 清理自身引用
-#         self.dock = None
-#         self.central_manager = None
-#         self.browser = None
-
-#         logger.info("[Dock清理器] [步骤3/3] 完成所有清理: %s", self.dock_name)
-
-#     def _is_dock_valid(self):
-#         """检查 Dock 是否仍然有效"""
-#         return self.dock is not None and self.dock.isWidgetType()

@@ -66,7 +66,7 @@ class CustomWindow(QMainWindow):
         self.scene_svc = SceneService(None)
         self.ai_svc = AIService(None)
         self.app_svc = AppService(None)
-        self.project_svc = ProjectService(self.scene_svc, None)
+        self.project_svc = ProjectService(None)
         self.script_svc = ScriptingService(None)
 
         self.shared_services = {
