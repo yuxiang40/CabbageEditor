@@ -1,5 +1,5 @@
 <template>
-  <div class="relative min-h-screen w-full bg-gradient-to-br from-gray-50 to-gray-100" tabindex="0">
+  <div class="relative min-h-screen w-full bg-white/5" tabindex="0">
     <!-- 场景栏 -->
     <div class="w-full bg-gradient-to-r from-teal-700 to-green-600 border-b border-teal-800/60 h-13 relative shadow-md">
       <div class="flex items-center space-x-1 px-3 overflow-x-auto scroll-smooth tab-container">
