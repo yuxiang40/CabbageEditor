@@ -6,11 +6,12 @@
 <script setup>
 import {onMounted, onUnmounted, ref, computed} from 'vue'
 import {useRoute} from 'vue-router'
+import { DEFAULT_SCENE_NAME } from '@/utils/constants'
 
 // 组件属性：用于启用/禁用和场景信息（如：scene）
 const props = defineProps({
   enabled: {type: Boolean, default: true}, // 是否启用输入事件捕获
-  sceneName: {type: String, default: 'MainScene'}, // 场景名称
+  sceneName: {type: String, default: DEFAULT_SCENE_NAME}, // 场景名称
 })
 
 const route = useRoute()

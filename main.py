@@ -81,7 +81,7 @@ def main():
                 "workers": workers,
                 "threads": threads,  # 每个 worker 的线程数
                 "worker_class": "gthread",  # 使用 gthread 支持多线程
-                "timeout": 120,
+                "timeout": 300,
                 "keepalive": 5,
                 "accesslog": "-",
                 "errorlog": "-",
