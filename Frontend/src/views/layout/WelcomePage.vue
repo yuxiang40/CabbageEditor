@@ -123,6 +123,8 @@
 import {ref, onMounted, onBeforeUnmount, onUnmounted, provide} from 'vue';
 import '@/assets/welcome-page.css'
 import {useRouter} from 'vue-router';
+import { appService, sceneService } from '@/utils/bridge.js';
+
 // 控制公告显示的状态
 const currentScene = ref("mainscene");
 const showAnnouncements = ref(false);
@@ -157,16 +159,16 @@ onBeforeUnmount(() => {
   }
 });
 
-const createActor = () => {
-  if (window.sceneService) {
-    window.sceneService.create_actor(currentScene.value, `./Resource/Cabbage/armadillo.obj`);
-    window.sceneService.create_actor(currentScene.value, `./Resource/Cabbage/Ball.obj`);
-  } else {
-    console.error("Python SendMessageToDock 未连接！");
+const createActor = async () => {
+  try {
+    await sceneService.createActor(currentScene.value, `./Resource/Cabbage/armadillo.obj`);
+    await sceneService.createActor(currentScene.value, `./Resource/Cabbage/Ball.obj`);
+  } catch (e) {
+    console.error("Failed to create actor:", e);
   }
 }
 
-const handleActorMove = (direction, deltaTime = 16) => {
+const handleActorMove = async (direction, deltaTime = 16) => {
   const baseSpeed = 0.2;
   const speed = baseSpeed * (deltaTime / 16);
 
@@ -189,8 +191,8 @@ const handleActorMove = (direction, deltaTime = 16) => {
       break;
     case 'rotateRight':
       // 新增右旋转逻辑
-      if (window.sceneService) {
-        window.sceneService.actor_operation(JSON.stringify({
+      try {
+        await sceneService.actorOperation(JSON.stringify({
           Operation: "Rotate",
           sceneName: "mainscene",
           x: 0,
@@ -198,12 +200,14 @@ const handleActorMove = (direction, deltaTime = 16) => {
           z: 0,
           actorName: actorid.value[0]
         }));
+      } catch (e) {
+        console.error("Failed to rotate actor:", e);
       }
       return;
     case 'rotateLeft':
       // 新增左旋转逻辑
-      if (window.sceneService) {
-        window.sceneService.actor_operation(JSON.stringify({
+      try {
+        await sceneService.actorOperation(JSON.stringify({
           Operation: "Rotate",
           sceneName: "mainscene",
           x: 0,
@@ -211,6 +215,8 @@ const handleActorMove = (direction, deltaTime = 16) => {
           z: 0,
           actorName: actorid.value[0]
         }));
+      } catch (e) {
+        console.error("Failed to rotate actor:", e);
       }
       return;
   }
@@ -227,8 +233,8 @@ const handleActorMove = (direction, deltaTime = 16) => {
     }
   }
 
-  if (window.sceneService) {
-    window.sceneService.actor_operation(JSON.stringify({
+  try {
+    await sceneService.actorOperation(JSON.stringify({
       Operation: "Move",
       sceneName: "mainscene",
       x: x,
@@ -236,6 +242,8 @@ const handleActorMove = (direction, deltaTime = 16) => {
       z: z,
       actorName: actorid.value[0]
     }));
+  } catch (e) {
+    console.error("Failed to move actor:", e);
   }
 };
 
@@ -282,18 +290,20 @@ const handleVersionSelect = (version) => {
 }
 
 // 控制设置窗口显示
-const openSetup = (index) => {
+const openSetup = async (index) => {
   const size = {width: 600, height: 320};
-  if (window.appService) {
-    window.appService.add_dock_widget("SetUp", "/SetUp", "float", "center", JSON.stringify(size));
+  try {
+    await appService.addDockWidget("SetUp", "/SetUp", "float", "center", JSON.stringify(size));
+  } catch (e) {
+    console.error("Failed to open setup:", e);
   }
 };
 
-const Out = () => {
-  if (window.appService) {
-    window.appService.close_process();
-  } else {
-    console.error("Python SendMessageToDock 未连接！");
+const Out = async () => {
+  try {
+    await appService.closeProcess();
+  } catch (e) {
+    console.error("Failed to close process:", e);
   }
 }
 
@@ -314,16 +324,16 @@ const loadArchives = () => {
   }
 }
 
-const loadSave = (save) => {
+const loadSave = async (save) => {
   try {
     const archives = JSON.parse(localStorage.getItem('archives') || '[]');
     const target = archives.find(a => a.id === save.id);
 
-    if (target && window.sceneService) {
+    if (target) {
       // 加载存档
-      target.sceneData.forEach(actor => {
-        window.sceneService.create_actor(currentScene.value, actor.path);
-      });
+      for (const actor of target.sceneData) {
+        await sceneService.createActor(currentScene.value, actor.path);
+      }
 
       router.push('/MainPage');
     }

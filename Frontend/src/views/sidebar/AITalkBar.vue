@@ -208,6 +208,7 @@
 import {ref, onMounted, onUnmounted, computed, nextTick} from 'vue';
 import {useDragResize} from '@/components/ui/DragTitleBar.js';
 import DockTitleBar from '@/components/ui/DockTitleBar.vue';
+import { appService, aiService, Bridge } from '@/utils/bridge.js';
 
 const {dragState, startResize, stopDrag, onDrag, stopResize, onResize} = useDragResize();
 
@@ -355,20 +356,7 @@ async function onImageChange(e) {
   }
 }
 
-async function waitWebChannel() {
-  if (window.aiService || window.appService) return true;
-  if (window.webChannelReady) {
-    try {
-      await window.webChannelReady;
-    } catch {
-    }
-  }
-  return !!(window.aiService || window.appService);
-}
-
 const SendMessageToAI = async (query, extra = {}) => {
-  await waitWebChannel();
-  
   // 构造符合 llms.txt 规范的请求
   const parts = [];
   if (query) {
@@ -408,33 +396,16 @@ const SendMessageToAI = async (query, extra = {}) => {
   
   const payload = JSON.stringify(payloadObj);
   
-  // 返回 Promise 以便调用者处理结果
-  return new Promise((resolve, reject) => {
-    try {
-      if (window.aiService) {
-        if (useStream.value && typeof window.aiService.send_message_to_ai_stream === 'function') {
-          // 使用流式接口
-          window.aiService.send_message_to_ai_stream(payload);
-          resolve();
-        } else if (typeof window.aiService.send_message_to_ai === 'function') {
-          // 使用非流式接口
-          window.aiService.send_message_to_ai(payload);
-          resolve();
-        } else {
-          const error = new Error("未发现 AI 通道 (aiService)");
-          console.error(error.message);
-          reject(error);
-        }
-      } else {
-        const error = new Error("未发现 AI 通道 (aiService/pyBridge)");
-        console.error(error.message);
-        reject(error);
-      }
-    } catch (error) {
-      console.error("发送消息失败:", error);
-      reject(error);
+  try {
+    if (useStream.value) {
+      await aiService.sendMessageToAIStream(payload);
+    } else {
+      await aiService.sendMessageToAI(payload);
     }
-  });
+  } catch (error) {
+    console.error("发送消息失败:", error);
+    throw error;
+  }
 };
 
 const sendMessage = async () => {
@@ -576,17 +547,13 @@ const convertFileUrlToDataUrl = async (fileUrl) => {
     return fileUrl;
   }
   
-  await waitWebChannel();
-  if (window.appService && typeof window.appService.read_local_file_as_base64 === 'function') {
-    try {
-      const dataUrl = await window.appService.read_local_file_as_base64(fileUrl);
-      return dataUrl || fileUrl; // 如果转换失败，返回原URL
-    } catch (error) {
-      console.error('转换文件URL失败:', error);
-      return fileUrl;
-    }
+  try {
+    const dataUrl = await appService.readLocalFileAsBase64(fileUrl);
+    return dataUrl || fileUrl; // 如果转换失败，返回原URL
+  } catch (error) {
+    console.error('转换文件URL失败:', error);
+    return fileUrl;
   }
-  return fileUrl;
 };
 
 // 流式消息接收处理
@@ -839,11 +806,10 @@ window.receiveAIMessage = async (data) => {
 
 //关闭浮动窗口
 const closeFloat = async () => {
-  await waitWebChannel();
-  if (window.appService && typeof window.appService.remove_dock_widget === 'function') {
-    window.appService.remove_dock_widget("AITalkBar");
-  } else {
-    console.error("未发现 Dock 控制通道 (appService)");
+  try {
+    await appService.removeDockWidget("AITalkBar");
+  } catch (e) {
+    console.error("Failed to close AITalkBar:", e);
   }
 };
 
@@ -868,7 +834,7 @@ const handleDockEvent = (routename, jsonData) => {
 }
 
 onMounted(async () => {
-  await waitWebChannel();
+  await Bridge.waitForChannel();
   document.addEventListener('mousemove', handleResizeMove);
   document.addEventListener('mouseup', handleResizeUp);
   document.addEventListener('mousemove', onDrag);

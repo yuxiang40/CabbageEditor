@@ -119,20 +119,10 @@ import {ref, onMounted, onUnmounted} from 'vue';
 import {useRoute} from 'vue-router';
 import {useDragResize} from '@/components/ui/DragTitleBar.js';
 import DockTitleBar from '@/components/ui/DockTitleBar.vue';
-
-async function waitWebChannel() {
-  if (window.appService || window.sceneService || window.projectService) return true;
-  if (window.webChannelReady) {
-    try {
-      await window.webChannelReady;
-    } catch {
-    }
-  }
-  return !!(window.appService || window.sceneService || window.projectService);
-}
+import { appService, sceneService, projectService } from '@/utils/bridge.js';
 
 const FileTypeLabel = (type) => {
-  const lowerType = type.toLowerCase();
+  const lowerType = (type || 'obj').toLowerCase();
   if (['obj', 'fbx', 'dae'].includes(lowerType)) {
     return `3D模型文件 (*.${lowerType})`;
   }
@@ -144,13 +134,13 @@ const FileTypeLabel = (type) => {
 
 const {
   resizeState,
-  startDrag,
   startResize,
   stopDrag,
   onDrag,
   stopResize,
   onResize
 } = useDragResize();
+
 const sceneImages = ref([]);
 const route = useRoute();
 const currentSceneName = ref('');
@@ -158,155 +148,166 @@ const px = ref('1.0'), py = ref('1.0'), pz = ref('1.0');
 const recording = ref(false);
 
 const ControlObject = async (scene) => {
-  await waitWebChannel();
   const widgetName = `Object_${scene.name}`;
   const routePath = `/Object?sceneName=${currentSceneName.value}&objectName=${scene.name}&path=${encodeURIComponent(scene.path)}&routename=${widgetName}`;
-  if (window.appService && typeof window.appService.add_dock_widget === 'function') {
-    window.appService.add_dock_widget(widgetName, routePath, "right", "None", JSON.stringify({
+  try {
+    await appService.addDockWidget(widgetName, routePath, "right", "None", JSON.stringify({
       width: 520,
       height: 640
     }));
+  } catch (e) {
+    console.error("Failed to open Object dock:", e);
   }
 };
 
 const UpdateSunPosition = async () => {
-  await waitWebChannel();
   const payload = JSON.stringify({
     sceneName: currentSceneName.value,
     px: parseFloat(px.value),
     py: parseFloat(py.value),
     pz: parseFloat(pz.value)
   });
-  if (window.sceneService && typeof window.sceneService.sun_direction === 'function') {
-    window.sceneService.sun_direction(payload);
+  try {
+    await sceneService.sunDirection(payload);
+  } catch (e) {
+    console.error("Failed to update sun position:", e);
   }
-}
+};
 
 const SaveScene = async () => {
-  await waitWebChannel();
   const sceneData = {
     actors: sceneImages.value.map(scene => ({name: scene.name, path: scene.path, type: scene.type}))
   };
-  const payload = JSON.stringify(sceneData);
-  if (window.projectService && typeof window.projectService.scene_save === 'function') {
-    window.projectService.scene_save(payload);
+  try {
+    await projectService.sceneSave(JSON.stringify(sceneData));
+  } catch (e) {
+    console.error("Failed to save scene:", e);
   }
 };
 
-// 下拉菜单
 const ShowModelDropdown = ref(false);
 const ToggleModelDropdown = () => {
   ShowModelDropdown.value = !ShowModelDropdown.value;
-}
-// 导入光源
+};
+const CloseModelDropdown = () => {
+  ShowModelDropdown.value = false;
+};
+
 const ImportLightSource = async () => {
   ShowModelDropdown.value = false;
-  console.warn('ImportLightSource 模型未添加');
+  console.warn('ImportLightSource 功能未实现');
 };
-// 导入摄像头
+
 const ImportCamera = async () => {
   ShowModelDropdown.value = false;
-  console.warn('ImportCamera 模型未添加');
+  console.warn('ImportCamera 功能未实现');
+};
+
+/**
+ * 添加 Actor 到列表（避免重复）
+ */
+const addActorToList = (actor) => {
+  if (!actor || !actor.name) return;
+  if (!sceneImages.value.find(item => item.name === actor.name)) {
+    sceneImages.value.push({
+      name: actor.name,
+      path: actor.path,
+      type: actor.type || 'obj'
+    });
+  }
 };
 
 const HandleFileImport = async () => {
   ShowModelDropdown.value = false;
-  await waitWebChannel();
-  if (window.projectService && typeof window.projectService.open_file_dialog === 'function') {
-    window.projectService.open_file_dialog(currentSceneName.value, 'model');
+  try {
+    const result = await projectService.openFileDialog(currentSceneName.value, 'model');
+    if (result.status === 'success' && result.actor) {
+      addActorToList(result.actor);
+    }
+  } catch (e) {
+    console.error("File import failed:", e);
   }
 };
 
 const HandleMultimediaImport = async () => {
   ShowModelDropdown.value = false;
-  await waitWebChannel();
-  if (window.projectService && typeof window.projectService.open_file_dialog === 'function') {
-    window.projectService.open_file_dialog(currentSceneName.value, 'multimedia');
+  try {
+    const result = await projectService.openFileDialog(currentSceneName.value, 'multimedia');
+    if (result.status === 'success' && result.actor) {
+      addActorToList(result.actor);
+    }
+  } catch (e) {
+    console.error("Multimedia import failed:", e);
   }
 };
 
 const HandleSceneImport = async () => {
-  await waitWebChannel();
-  if (window.projectService && typeof window.projectService.open_file_dialog === 'function') {
-    window.projectService.open_file_dialog(currentSceneName.value, 'scene');
-  }
-};
-
-//录制视频具体功能待弄
-// const ToggleRecord = async () => {
-
-// };
-
-// 监听 sceneService 信号（替代 pyBridge.dock_event）
-function onActorCreated(event_data) {
+  ShowModelDropdown.value = false;
   try {
-    const data = typeof event_data === 'string' ? JSON.parse(event_data) : event_data;
-    if (data && data.name && data.path) {
-      sceneImages.value.push({name: data.name, path: data.path, type: 'obj'});
-    }
-  } catch (e) {
-    console.error('处理Actor创建响应失败:', e);
-  }
-}
-
-function onSceneLoaded(event_data) {
-  try {
-    const data = typeof event_data === 'string' ? JSON.parse(event_data) : event_data;
-    if (data && Array.isArray(data.actors)) {
-      sceneImages.value = data.actors.map(actor => ({
-        name: actor.path.split('/').pop().split('.')[0],
+    const result = await projectService.openFileDialog(currentSceneName.value, 'scene');
+    if (result.status === 'success' && Array.isArray(result.actors)) {
+      sceneImages.value = result.actors.map(actor => ({
+        name: actor.name || actor.path.split('/').pop().split('.')[0],
         path: actor.path,
-        type: 'obj'
+        type: actor.type || 'obj'
       }));
     }
   } catch (e) {
-    console.error('处理场景加载响应失败:', e);
+    console.error("Scene import failed:", e);
   }
-}
-
-const DeleteActor = async (scene) => {
-  await waitWebChannel();
-  try {
-    // 只调用 remove_actor，后端会自动关闭关联的 Object Dock
-    if (window.sceneService && typeof window.sceneService.remove_actor === 'function') {
-      window.sceneService.remove_actor(currentSceneName.value, scene.name);
-    }
-    // 从本地列表移除（后端会通过信号同步状态）
-    sceneImages.value = sceneImages.value.filter(item => item.name !== scene.name);
-  } catch (error) {
-    console.error('删除角色失败:', error);
-  }
-}
-
-const DayNightCycle = () => {
-  let currentTime = 0;
-  const interval = setInterval(() => {
-    if (currentTime === 1440) {
-      currentTime = 0;
-    } else {
-      currentTime++;
-      const x = Math.cos(currentTime * Math.PI * 2 / 1440);
-      const y = Math.sin(currentTime * Math.PI * 2 / 1440);
-      const z = 0.0;
-
-      px.value = x.toFixed(2);
-      py.value = y.toFixed(2);
-      pz.value = z.toFixed(2);
-
-      if (window.sceneService && typeof window.sceneService.sun_direction === 'function') {
-        window.sceneService.sun_direction(JSON.stringify({px: x, py: y, pz: z}));
-      }
-    }
-  }, 100);
-
-  return () => clearInterval(interval);
 };
 
-//关闭浮动窗口
+const ToggleRecord = () => {
+  recording.value = !recording.value;
+  console.warn('录制功能未实现');
+};
+
+const DeleteActor = async (scene) => {
+  try {
+    await sceneService.removeActor(currentSceneName.value, scene.name);
+    sceneImages.value = sceneImages.value.filter(item => item.name !== scene.name);
+    // 关闭对应的 Object Dock
+    try {
+      await appService.removeDockWidget(`Object_${scene.name}`);
+    } catch {
+      // 忽略（可能 Dock 不存在）
+    }
+  } catch (e) {
+    console.error('删除角色失败:', e);
+  }
+};
+
+let dayNightInterval = null;
+const DayNightCycle = () => {
+  if (dayNightInterval) {
+    clearInterval(dayNightInterval);
+    dayNightInterval = null;
+    return;
+  }
+  
+  let currentTime = 0;
+  dayNightInterval = setInterval(() => {
+    currentTime = (currentTime + 1) % 1440;
+    const x = Math.cos(currentTime * Math.PI * 2 / 1440);
+    const y = Math.sin(currentTime * Math.PI * 2 / 1440);
+    const z = 0.0;
+
+    px.value = x.toFixed(2);
+    py.value = y.toFixed(2);
+    pz.value = z.toFixed(2);
+
+    sceneService.sunDirection(JSON.stringify({
+      sceneName: currentSceneName.value,
+      px: x, py: y, pz: z
+    })).catch(() => {});
+  }, 100);
+};
+
 const CloseFloat = async () => {
-  await waitWebChannel();
-  if (window.appService && typeof window.appService.remove_dock_widget === 'function') {
-    window.appService.remove_dock_widget("SceneBar");
+  try {
+    await appService.removeDockWidget("SceneBar");
+  } catch (e) {
+    console.error("Failed to close dock:", e);
   }
 };
 
@@ -318,25 +319,12 @@ const HandleResizeUp = () => {
   if (resizeState.value.isResizing) stopResize();
 };
 
-onMounted(async () => {
+onMounted(() => {
   currentSceneName.value = route.query.sceneName || 'MainScene';
   document.addEventListener('mousemove', HandleResizeMove);
   document.addEventListener('mouseup', HandleResizeUp);
   document.addEventListener('mousemove', onDrag);
   document.addEventListener('mouseup', stopDrag);
-  await waitWebChannel();
-  if (window.sceneService) {
-    try {
-      // 使用新统一命名信号
-      window.sceneService.actor_creation_completed.connect(onActorCreated);
-    } catch {
-    }
-    try {
-      // 使用新统一命名信号
-      window.sceneService.scene_load_completed.connect(onSceneLoaded);
-    } catch {
-    }
-  }
 });
 
 onUnmounted(() => {
@@ -344,18 +332,9 @@ onUnmounted(() => {
   document.removeEventListener('mouseup', HandleResizeUp);
   document.removeEventListener('mousemove', onDrag);
   document.removeEventListener('mouseup', stopDrag);
-  if (window.sceneService) {
-    try {
-      // 使用新统一命名信号
-      window.sceneService.actor_creation_completed.disconnect(onActorCreated);
-    } catch {
-    }
-    try {
-      // 使用新统一命名信号
-      window.sceneService.scene_load_completed.disconnect(onSceneLoaded);
-    } catch {
-    }
+  if (dayNightInterval) {
+    clearInterval(dayNightInterval);
+    dayNightInterval = null;
   }
-
 });
 </script>

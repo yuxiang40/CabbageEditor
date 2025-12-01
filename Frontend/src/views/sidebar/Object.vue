@@ -109,15 +109,6 @@
 
       </div>
     </div>
-
-    <div class="absolute top-0 left-0 w-full h-2 cursor-n-resize z-40" @mousedown="(e) => startResize(e, 'n')"></div>
-    <div class="absolute bottom-0 left-0 w-full h-2 cursor-s-resize z-40" @mousedown="(e) => startResize(e, 's')"></div>
-    <div class="absolute top-0 left-0 h-full w-2 cursor-w-resize z-40" @mousedown="(e) => startResize(e, 'w')"></div>
-    <div class="absolute top-0 right-0 h-full w-2 cursor-e-resize z-40" @mousedown="(e) => startResize(e, 'e')"></div>
-    <div class="absolute top-0 left-0 w-4 h-4 cursor-nw-resize z-40" @mousedown="(e) => startResize(e, 'nw')"></div>
-    <div class="absolute top-0 right-0 w-4 h-4 cursor-ne-resize z-40" @mousedown="(e) => startResize(e, 'ne')"></div>
-    <div class="absolute bottom-0 left-0 w-4 h-4 cursor-sw-resize z-40" @mousedown="(e) => startResize(e, 'sw')"></div>
-    <div class="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-40" @mousedown="(e) => startResize(e, 'se')"></div>
   </div>
   <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" v-if="showExportModal">
     <div class="bg-white rounded-lg p-6 w-[70%] max-w-2xl mx-auto">
@@ -154,17 +145,7 @@ import * as CN from 'blockly/msg/zh-hans';
 import {pythonGenerator} from 'blockly/python';
 import {useDragResize} from '@/components/ui/DragTitleBar.js';
 import DockTitleBar from '@/components/ui/DockTitleBar.vue'
-
-async function waitWebChannel() {
-  if (window.sceneService || window.appService || window.scriptingService) return true;
-  if (window.webChannelReady) {
-    try {
-      await window.webChannelReady;
-    } catch {
-    }
-  }
-  return !!(window.sceneService || window.appService || window.scriptingService);
-}
+import { appService, sceneService, scriptingService } from '@/utils/bridge.js';
 
 const {dragState, startDrag, startResize, stopDrag, onDrag, stopResize, onResize} = useDragResize();
 const workspace = ref(null);
@@ -359,13 +340,10 @@ const initBlockly = () => {
       callback: async () => {
         const code = pythonGenerator.workspaceToCode(workspace.value);
         console.log(code);
-        await waitWebChannel();
-        if (window.scriptingService && typeof window.scriptingService.execute_python_code === 'function') {
-          window.scriptingService.execute_python_code(code, 0);
-        } else if (window.scriptingService && typeof window.scriptingService.execute_python_code === 'function') {
-          window.scriptingService.execute_python_code(code, 0);
-        } else {
-          console.error('未发现脚本执行通道 (scriptingService/pyBridge)');
+        try {
+          await scriptingService.executePythonCode(code, 0);
+        } catch (e) {
+          console.error('脚本执行失败:', e);
         }
       },
       scopeType: Blockly.ContextMenuRegistry.ScopeType.WORKSPACE,
@@ -448,9 +426,9 @@ const handleBlockCreate = (event) => {
   }
 };
 
-const UpdatePosition = () => {
-  if (window.sceneService) {
-    window.sceneService.actor_operation(JSON.stringify({
+const UpdatePosition = async () => {
+  try {
+    await sceneService.actorOperation(JSON.stringify({
       Operation: "Move",
       sceneName: scenename.value,
       x: parseFloat(px.value),
@@ -458,13 +436,14 @@ const UpdatePosition = () => {
       z: parseFloat(pz.value),
       actorName: actorname.value
     }));
-    console.error('updatePosition', actorname.value, px.value, py.value, pz.value);
+  } catch (e) {
+    console.error("Failed to update position:", e);
   }
 }
 
-const UpdateRotation = () => {
-  if (window.sceneService) {
-    window.sceneService.actor_operation(JSON.stringify({
+const UpdateRotation = async () => {
+  try {
+    await sceneService.actorOperation(JSON.stringify({
       Operation: "Rotate",
       sceneName: scenename.value,
       x: parseFloat(rx.value),
@@ -472,13 +451,14 @@ const UpdateRotation = () => {
       z: parseFloat(rz.value),
       actorName: actorname.value
     }));
-    console.error('updateRotation', rx.value, ry.value, rz.value);
+  } catch (e) {
+    console.error("Failed to update rotation:", e);
   }
 }
 
-const UpdateScale = () => {
-  if (window.sceneService) {
-    window.sceneService.actor_operation(JSON.stringify({
+const UpdateScale = async () => {
+  try {
+    await sceneService.actorOperation(JSON.stringify({
       Operation: "Scale",
       sceneName: scenename.value,
       x: parseFloat(sx.value),
@@ -486,13 +466,16 @@ const UpdateScale = () => {
       z: parseFloat(sz.value),
       actorName: actorname.value
     }));
-    console.error('updateScale', sx.value, sy.value, sz.value);
+  } catch (e) {
+    console.error("Failed to update scale:", e);
   }
 }
 
-const CloseFloat = () => {
-  if (window.sceneService) {
-    window.sceneService.remove_dock_widget(routename.value);
+const CloseFloat = async () => {
+  try {
+    await appService.removeDockWidget(routename.value);
+  } catch (e) {
+    console.error("Failed to close dock:", e);
   }
 };
 

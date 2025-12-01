@@ -35,6 +35,7 @@
 import {ref, onMounted, onUnmounted} from 'vue';
 import {useDragResize} from '@/components/ui/DragTitleBar.js';
 import {useRouter} from 'vue-router';
+import { appService, projectService } from '@/utils/bridge.js';
 
 const router = useRouter();
 const {stopDrag, onDrag} = useDragResize();
@@ -43,23 +44,16 @@ const sceneImages = ref([]);
 const showArchiveDialog = ref(false);
 const archiveName = ref('');
 
-const CloseDock = () => {
-  if (window.appService) {
-    window.appService.remove_dock_widget("SetUp");
-  }
-};
-
-// 避免连接/断开 dock_event 时引用未定义
-const HandleDockEvent = (routename, json_data) => {
+const CloseDock = async () => {
   try {
-    // 可按需处理 SetUp 的 dock 事件，这里默认忽略
-    return;
-  } catch (_) {
+    await appService.removeDockWidget("SetUp");
+  } catch (e) {
+    console.error("Failed to close SetUp dock:", e);
   }
 };
 
-const Archive = () => {
-  if (window.projectService && window.projectService.scene_save) {
+const Archive = async () => {
+  if (projectService.sceneSave) {
     const SceneData = {
       actors: sceneImages.value.map(scene => ({
         name: scene.name,
@@ -67,9 +61,12 @@ const Archive = () => {
         type: scene.type
       }))
     };
-    window.projectService.scene_save(JSON.stringify(SceneData));
+    try {
+      await projectService.sceneSave(JSON.stringify(SceneData));
+    } catch (e) {
+      console.error("Failed to save scene:", e);
+    }
   }
-  ;
 
   try {
     const NewArchive = {
@@ -91,47 +88,44 @@ const Archive = () => {
     existingSaves.unshift(NewArchive);
     localStorage.setItem('archives', JSON.stringify(existingSaves));
 
-    window.appService.send_message_to_main("go_home", "");
-    window.appService.remove_dock_widget("Pet");
-    window.appService.remove_dock_widget("AITalkBar");
-    window.appService.remove_dock_widget("Object");
-    window.appService.remove_dock_widget("SceneBar");
-    window.appService.remove_dock_widget("SetUp");
+    await appService.sendCommandToMain("go_home", "");
+    await appService.removeDockWidget("Pet");
+    await appService.removeDockWidget("AITalkBar");
+    await appService.removeDockWidget("Object");
+    await appService.removeDockWidget("SceneBar");
+    await appService.removeDockWidget("SetUp");
   } catch (error) {
     console.error('存档失败:', error);
   }
 }
 
-const GoWelcome = () => {
-  window.appService.send_message_to_main("go_home", "");
-  window.appService.remove_dock_widget("Pet");
-  window.appService.remove_dock_widget("AITalkBar");
-  window.appService.remove_dock_widget("Object");
-  window.appService.remove_dock_widget("SceneBar");
-  window.appService.remove_dock_widget("SetUp");
+const GoWelcome = async () => {
+  try {
+    await appService.sendCommandToMain("go_home", "");
+    await appService.removeDockWidget("Pet");
+    await appService.removeDockWidget("AITalkBar");
+    await appService.removeDockWidget("Object");
+    await appService.removeDockWidget("SceneBar");
+    await appService.removeDockWidget("SetUp");
+  } catch (e) {
+    console.error("Failed to go welcome:", e);
+  }
 };
 
-const Out = () => {
-  if (window.appService) {
-    window.appService.close_process();
-  } else {
-    console.error("Python SendMessageToDock 未连接！");
+const Out = async () => {
+  try {
+    await appService.closeProcess();
+  } catch (e) {
+    console.error("Failed to close process:", e);
   }
 }
 
 onMounted(() => {
   document.addEventListener('mousemove', onDrag);
   document.addEventListener('mouseup', stopDrag);
-  if (window.appService) {
-    window.appService.dock_message_send_requested.connect(HandleDockEvent);
-  }
-  ;
 });
 
 onUnmounted(() => {
-  if (window.appService) {
-    window.appService.dock_message_send_requested.disconnect(HandleDockEvent);
-  }
-  ;
+  // No signals to disconnect
 });
 </script>

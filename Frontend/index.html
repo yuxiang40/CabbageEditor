@@ -3,7 +3,52 @@
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <script src="qwebchannel.js" defer></script>
+    <script src="qwebchannel.js"></script>
+    <script>
+        (function(){
+            if (window.webChannelReady) return;
+            
+            window.webChannelReady = new Promise(function(resolve){
+                var resolved = false;
+                function safeResolve(){ if(!resolved){ resolved = true; resolve(); }}
+                
+                var startTime = Date.now();
+                
+                function tryInitChannel() {
+                    if (typeof qt !== 'undefined' && qt.webChannelTransport && typeof QWebChannel !== 'undefined') {
+                        try {
+                            new QWebChannel(qt.webChannelTransport, function(channel) {
+                                if (channel.objects) {
+                                    if (channel.objects.appService) window.appService = channel.objects.appService;
+                                    if (channel.objects.sceneService) window.sceneService = channel.objects.sceneService;
+                                    if (channel.objects.projectService) window.projectService = channel.objects.projectService;
+                                    if (channel.objects.aiService) window.aiService = channel.objects.aiService;
+                                    if (channel.objects.scriptingService) window.scriptingService = channel.objects.scriptingService;
+                                    if (channel.objects.dockBridge) window.dockBridge = channel.objects.dockBridge;
+                                }
+                                safeResolve();
+                            });
+                            return true;
+                        } catch(e) {}
+                    }
+                    return false;
+                }
+                
+                if (tryInitChannel()) return;
+                
+                var checkInterval = setInterval(function(){
+                    if (tryInitChannel()) {
+                        clearInterval(checkInterval);
+                        return;
+                    }
+                    if (Date.now() - startTime > 5000) {
+                        clearInterval(checkInterval);
+                        safeResolve();
+                    }
+                }, 50);
+            });
+        })();
+    </script>
     <title>Vite + Vue</title>
 </head>
 <body>
