@@ -11,13 +11,14 @@ from Backend.artificial_intelligence.tools.response_adapter import (
     build_success_result,
     build_error_result,
 )
+from config.constants import DEFAULT_SCENE_NAME
 
 if TYPE_CHECKING:
     from Backend.utils import SceneApplicationService
 
 
 class SceneQueryInput(BaseModel):
-    scene_name: str = Field(default="MainScene", description="要查询的场景名称")
+    scene_name: str = Field(default=DEFAULT_SCENE_NAME, description="要查询的场景名称")
     query: Literal["list_models", "get_model_by_name"] = Field(description="查询类型")
     name: str | None = Field(
         default=None, description="当 query=get_model_by_name 时需要提供模型名"
@@ -25,7 +26,7 @@ class SceneQueryInput(BaseModel):
 
 
 class TransformModelInput(BaseModel):
-    scene_name: str = Field(default="MainScene", description="目标场景名称")
+    scene_name: str = Field(default=DEFAULT_SCENE_NAME, description="目标场景名称")
     model_name: str = Field(description="需要变换的模型名称")
     operation: Literal["scale", "move", "rotate"] = Field(
         default="scale", description="变换类型"
@@ -44,7 +45,7 @@ class TransformModelInput(BaseModel):
 def _build_scene_query_tool(scene_service: "SceneApplicationService") -> StructuredTool:
     def _query_scene(
         *,
-        scene_name: str = "MainScene",
+        scene_name: str = DEFAULT_SCENE_NAME,
         query: Literal["list_models", "get_model_by_name"],
         name: str | None = None,
     ) -> str:
@@ -104,7 +105,7 @@ def _build_scene_query_tool(scene_service: "SceneApplicationService") -> Structu
 def _build_transform_tool(scene_service: "SceneApplicationService") -> StructuredTool:
     def _transform_model(
         *,
-        scene_name: str = "MainScene",
+        scene_name: str = DEFAULT_SCENE_NAME,
         model_name: str,
         operation: Literal["scale", "move", "rotate"] = "scale",
         scale_factor: float | None = None,

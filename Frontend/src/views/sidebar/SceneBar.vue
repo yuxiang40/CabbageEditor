@@ -120,6 +120,7 @@ import {useRoute} from 'vue-router';
 import {useDragResize} from '@/components/ui/DragTitleBar.js';
 import DockTitleBar from '@/components/ui/DockTitleBar.vue';
 import { appService, sceneService, projectService } from '@/utils/bridge.js';
+import { DEFAULT_SCENE_NAME } from '@/utils/constants.js';
 
 const FileTypeLabel = (type) => {
   const lowerType = (type || 'obj').toLowerCase();
@@ -320,7 +321,7 @@ const HandleResizeUp = () => {
 };
 
 onMounted(() => {
-  currentSceneName.value = route.query.sceneName || 'MainScene';
+  currentSceneName.value = route.query.sceneName || DEFAULT_SCENE_NAME;
   document.addEventListener('mousemove', HandleResizeMove);
   document.addEventListener('mouseup', HandleResizeUp);
   document.addEventListener('mousemove', onDrag);

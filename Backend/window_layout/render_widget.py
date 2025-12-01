@@ -5,6 +5,8 @@ from ..engine_core.entities.scene import Scene
 from ..engine_core.entities.camera import Camera
 from ..engine_core.entities.viewport import Viewport
 from ..engine_core.managers import scene_manager
+from config.constants import DEFAULT_SCENE_NAME
+
 
 class RenderWidget(QWidget):
     def __init__(self, Main_Window):
@@ -16,7 +18,7 @@ class RenderWidget(QWidget):
         self.setStyleSheet("background-color: #282C34;")
 
         # 使用 DOP scene_manager 直接创建/获取场景
-        self.scene = scene_manager.get_or_create("MainScene")
+        self.scene = scene_manager.get_or_create(DEFAULT_SCENE_NAME)
 
         # 创建相机并加入场景（OOP API）
         try:

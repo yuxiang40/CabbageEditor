@@ -89,6 +89,7 @@
 <script setup>
 import {ref, onMounted, onUnmounted, reactive, watch, nextTick} from 'vue';
 import {useRouter} from 'vue-router';
+import { DEFAULT_SCENE_NAME } from '@/utils/constants.js';
 
 async function waitWebChannel() {
   if (window.appService || window.sceneService) return true;
@@ -113,7 +114,7 @@ const cameraState = ref({
 
 // 标签页数据
 const tabs = ref([
-  {name: '场景1', id: 'MainScene'},
+  {name: '场景1', id: DEFAULT_SCENE_NAME},
 ]);
 
 // 添加新标签页
@@ -252,7 +253,7 @@ const handleCameraMove = (direction) => {
   }
 
   const payload = JSON.stringify({
-    sceneName: tabs.value[activeTab.value]?.id || 'MainScene',
+    sceneName: tabs.value[activeTab.value]?.id || DEFAULT_SCENE_NAME,
     position: [...position],
     forward: [...forward],
     up: [...cameraState.value.up],
@@ -293,7 +294,7 @@ const cabbagetalk = async () => {
 
 const openSceneBar = async (index) => {
   await waitWebChannel();
-  const sceneName = tabs.value[index]?.id || 'MainScene';
+  const sceneName = tabs.value[index]?.id || DEFAULT_SCENE_NAME;
   const routePath = `/SceneBar?sceneName=${sceneName}`;
   if (window.appService && typeof window.appService.add_dock_widget === 'function') {
     window.appService.add_dock_widget("SceneBar", routePath, "left", "None", JSON.stringify({width: 520, height: 640}));
@@ -302,7 +303,7 @@ const openSceneBar = async (index) => {
 
 const createScene = async () => {
   await waitWebChannel();
-  const payload = JSON.stringify({sceneName: tabs.value[activeTab.value]?.id || 'MainScene'});
+  const payload = JSON.stringify({sceneName: tabs.value[activeTab.value]?.id || DEFAULT_SCENE_NAME});
   if (window.sceneService && typeof window.sceneService.create_scene === 'function') {
     window.sceneService.create_scene(payload);
   }

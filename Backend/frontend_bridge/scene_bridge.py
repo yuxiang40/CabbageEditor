@@ -3,6 +3,7 @@ import json
 from PySide6.QtCore import QObject, Slot
 
 from Backend.utils import SceneApplicationService, get_scene_service
+from config.constants import DEFAULT_SCENE_NAME
 
 
 class SceneService(QObject):
@@ -44,7 +45,7 @@ class SceneService(QObject):
         try:
             actor_data = json.loads(data)
             payload = self.scene_service.apply_transform(
-                actor_data.get("sceneName", "MainScene"),
+                actor_data.get("sceneName", DEFAULT_SCENE_NAME),
                 actor_data.get("actorName"),
                 actor_data.get("Operation"),
                 [
@@ -62,7 +63,7 @@ class SceneService(QObject):
         try:
             move_data = json.loads(data)
             self.scene_service.set_camera(
-                move_data.get("sceneName", "MainScene"),
+                move_data.get("sceneName", DEFAULT_SCENE_NAME),
                 position=move_data.get("position", [0.0, 5.0, 10.0]),
                 forward=move_data.get("forward", [0.0, 1.5, 0.0]),
                 up=move_data.get("up", [0.0, -1.0, 0.0]),
@@ -77,7 +78,7 @@ class SceneService(QObject):
         try:
             sun_data = json.loads(data)
             self.scene_service.set_sun(
-                sun_data.get("sceneName", "MainScene"),
+                sun_data.get("sceneName", DEFAULT_SCENE_NAME),
                 [
                     float(sun_data.get("px", 1.0)),
                     float(sun_data.get("py", 1.0)),

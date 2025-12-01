@@ -97,6 +97,7 @@ def teardown_webchannel_for_view(view: QWebEngineView, ctx: WebChannelContext) -
         try:
             signal.disconnect(slot)
         except (RuntimeError, TypeError):
+            # Expected during cleanup when objects are already destroyed
             pass
 
     # 清理 Channel
@@ -104,11 +105,11 @@ def teardown_webchannel_for_view(view: QWebEngineView, ctx: WebChannelContext) -
         if view and view.page():
             view.page().setWebChannel(None)
     except Exception:
-        pass
+        logger.debug("Failed to clear webChannel from page", exc_info=True)
 
     if ctx.channel:
         try:
             ctx.channel.deregisterObject(ctx.services.get("appService"))
             ctx.channel.deleteLater()
         except Exception:
-            pass
+            logger.debug("Failed to deregister/deleteLater channel", exc_info=True)

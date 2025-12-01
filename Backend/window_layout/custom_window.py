@@ -1,3 +1,4 @@
+import logging
 from typing import Optional
 
 from PySide6.QtCore import Qt, QRect, QTimer, QPoint
@@ -5,6 +6,8 @@ from PySide6.QtWidgets import QMainWindow, QWidget
 from Backend.frontend_bridge import (
     SceneService, AIService, ScriptingService, ProjectService, AppService
 )
+
+logger = logging.getLogger(__name__)
 
 # 常量兼容（避免分析器对 Qt 枚举解析问题）
 NO_DOCK = getattr(Qt, 'NoDockWidgetArea', 0)
@@ -95,7 +98,7 @@ class CustomWindow(QMainWindow):
                 self.removeDockWidget(self._placeholder_dock)
                 self._placeholder_dock.deleteLater()
             except Exception:
-                pass
+                logger.debug("Failed to remove old placeholder", exc_info=True)
             self._placeholder_dock = None
         # 创建新的占位
         if area != NO_DOCK:
@@ -108,6 +111,7 @@ class CustomWindow(QMainWindow):
                     self.resizeDocks([ph], [max(1, self.height() // 4)], VERTICAL)
                 self._placeholder_dock = ph
             except Exception:
+                logger.debug("Failed to add placeholder dock", exc_info=True)
                 try:
                     ph.deleteLater()
                 except Exception:
@@ -171,7 +175,7 @@ class CustomWindow(QMainWindow):
                     self.removeDockWidget(self._placeholder_dock)
                     self._placeholder_dock.deleteLater()
                 except Exception:
-                    pass
+                    logger.debug("Failed to remove placeholder on leave", exc_info=True)
                 self._placeholder_dock = None
             self._current_dock_area = NO_DOCK
             return self._current_dock_area
@@ -181,6 +185,7 @@ class CustomWindow(QMainWindow):
             self._dock_preview_timer.start()
         except Exception:
             # 若计时器异常，直接降级为立即占位
+            logger.debug("Preview timer start failed, falling back to immediate", exc_info=True)
             self._set_placeholder(new_area)
             self._current_dock_area = new_area
         return self._current_dock_area
@@ -195,7 +200,7 @@ class CustomWindow(QMainWindow):
                     self.removeDockWidget(self._placeholder_dock)
                     self._placeholder_dock.deleteLater()
                 except Exception:
-                    pass
+                    logger.debug("try_dock_widget cleanup failed", exc_info=True)
                 self._placeholder_dock = None
             self._current_dock_area = NO_DOCK
             return
@@ -207,14 +212,14 @@ class CustomWindow(QMainWindow):
                 self.removeDockWidget(self._placeholder_dock)
                 self._placeholder_dock.deleteLater()
             except Exception:
-                pass
+                logger.debug("try_dock_widget remove placeholder failed", exc_info=True)
             self._placeholder_dock = None
         if area != NO_DOCK and dock is not None:
             try:
                 self.addDockWidget(area, dock)
                 dock.setFloating(False)
             except Exception:
-                pass
+                logger.debug("try_dock_widget addDockWidget failed", exc_info=True)
         # 重置状态
         self._current_dock_area = NO_DOCK
         self._pending_dock_area = NO_DOCK

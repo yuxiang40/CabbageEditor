@@ -2,11 +2,14 @@ from __future__ import annotations
 import os
 import json
 import base64
+import logging
 import mimetypes
 from pathlib import Path
 from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtWidgets import QApplication
 import weakref
+
+logger = logging.getLogger(__name__)
 
 
 class AppService(QObject):
@@ -55,7 +58,7 @@ class AppService(QObject):
                         func(json_data)
                         return json.dumps({"status": "success", "routename": routename, "delivered": True})
                 except Exception:
-                    pass
+                    logger.debug("receive_message call failed for %s", routename, exc_info=True)
 
             # 回退到广播模式（向后兼容）
             self.dock_message_send_requested.emit(routename, json_data)
@@ -70,14 +73,14 @@ class AppService(QObject):
                 # WeakValueDictionary 只接受 objects as values — 存储弱引用
                 self._listeners[routename] = listener
         except Exception:
-            pass
+            logger.debug("register_listener failed for %s", routename, exc_info=True)
 
     def unregister_listener(self, routename: str) -> None:
         try:
             if routename in self._listeners:
                 del self._listeners[routename]
         except Exception:
-            pass
+            logger.debug("unregister_listener failed for %s", routename, exc_info=True)
 
     @Slot(str, str, result=str)
     def send_command_to_main(self, command_name: str, command_data: str) -> str:

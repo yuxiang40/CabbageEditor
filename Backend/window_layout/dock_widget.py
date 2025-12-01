@@ -46,7 +46,7 @@ class DockDragBridge(QObject):
                 try:
                     self._main.set_dragging_dock(self._dock)
                 except Exception:
-                    pass
+                    logger.debug("set_dragging_dock failed in start_drag", exc_info=True)
             web = self._dock.widget()
             web_global = (
                 web.mapToGlobal(QPoint(0, 0))
@@ -77,7 +77,7 @@ class DockDragBridge(QObject):
                 new_global = self._orig_dock_global + delta
                 self._dock.move(new_global)
         except Exception:
-            pass
+            logger.debug("drag_move failed", exc_info=True)
 
     @Slot()
     def end_drag(self):
@@ -92,7 +92,7 @@ class DockDragBridge(QObject):
                 except TypeError:
                     self._main.try_dock_widget(QCursor.pos())
         except Exception:
-            pass
+            logger.debug("end_drag try_dock_widget failed", exc_info=True)
         finally:
             if hasattr(self._main, "show_detection_zones"):
                 self._main.show_detection_zones(False)
@@ -100,7 +100,7 @@ class DockDragBridge(QObject):
                 try:
                     self._main.set_dragging_dock(None)
                 except Exception:
-                    pass
+                    logger.debug("set_dragging_dock(None) failed", exc_info=True)
             self._drag_start_global = None
             self._orig_dock_global = None
 
@@ -115,6 +115,7 @@ class DockDragBridge(QObject):
             self._resize_start_mouse = QCursor.pos()
             self._resize_start_geom = self._dock.frameGeometry()
         except Exception:
+            logger.debug("start_resize failed", exc_info=True)
             self._resize_dir = None
             self._resize_start_mouse = None
             self._resize_start_geom = None
@@ -188,7 +189,7 @@ class DockDragBridge(QObject):
 
             self._dock.setGeometry(new_x, new_y, new_w, new_h)
         except Exception:
-            pass
+            logger.debug("resize_move failed", exc_info=True)
 
     @Slot()
     def end_resize(self):
@@ -263,17 +264,18 @@ class RouteDockWidget(QDockWidget):
                         QWebEngineSettings.WebAttribute.ShowScrollBars, False
                     )
                 except Exception:
-                    pass
+                    logger.debug("Failed to set ShowScrollBars", exc_info=True)
             except Exception:
-                pass
+                logger.debug("Profile configuration failed", exc_info=True)
             self.page = QWebEnginePage(self.profile, self.browser)
             self.browser.setPage(self.page)
 
             try:
                 self.page.setBackgroundColor(QColor(Qt.GlobalColor.transparent))
             except Exception:
-                pass
+                logger.debug("setBackgroundColor failed", exc_info=True)
         except Exception:
+            logger.debug("WebEngineProfile/Page creation failed", exc_info=True)
             self.profile = None
 
         self.setWidget(self.browser)
@@ -321,7 +323,7 @@ class RouteDockWidget(QDockWidget):
             if app_service is not None:
                 app_service.register_listener(self.name, self)
         except Exception:
-            pass
+            logger.debug("Failed to register listener for %s", self.name, exc_info=True)
 
         # 设置 WebChannel 之后再加载页面
         try:
@@ -371,14 +373,14 @@ class RouteDockWidget(QDockWidget):
                 self.browser.stop()
                 self.browser.setPage(None)
             except Exception:
-                pass
+                logger.debug("WebEngine cleanup failed for %s", self.name, exc_info=True)
 
         # 6. 从管理器注销
         if hasattr(self, "central_manager") and self.central_manager:
             try:
                 self.central_manager.delete_dock(self.name)
             except Exception:
-                pass
+                logger.debug("central_manager.delete_dock failed for %s", self.name, exc_info=True)
 
         logger.info(f"[Dock关闭] 清理完成: {self.name}")
         super(RouteDockWidget, self).closeEvent(event)
@@ -423,6 +425,7 @@ class RouteDockWidget(QDockWidget):
             if target is not None and target != self.name:
                 return
         except Exception:
+            logger.debug("dock_event parse failed", exc_info=True)
             return
         if event_type == "drag" and self.isFloating():
             try:
@@ -503,14 +506,14 @@ class RouteDockWidget(QDockWidget):
     def _disconnect_signals(self):
         """断开所有信号连接，防止清理过程中的回调"""
         try:
-            ai_service = self.services.get("aiService")
+            ai_service = getattr(self, 'services', {}).get('aiService')
             if ai_service is not None:
                 try:
                     ai_service.ai_inference_completed.disconnect(self.send_ai_message_to_js)
                 except (RuntimeError, TypeError):
                     pass
         except Exception:
-            pass
+            logger.debug("disconnect aiService failed", exc_info=True)
 
         try:
             self.topLevelChanged.disconnect(self.handle_top_level_change)

@@ -124,9 +124,10 @@ import {ref, onMounted, onBeforeUnmount, onUnmounted, provide} from 'vue';
 import '@/assets/welcome-page.css'
 import {useRouter} from 'vue-router';
 import { appService, sceneService } from '@/utils/bridge.js';
+import { DEFAULT_SCENE_NAME } from '@/utils/constants.js';
 
 // 控制公告显示的状态
-const currentScene = ref("mainscene");
+const currentScene = ref(DEFAULT_SCENE_NAME);
 const showAnnouncements = ref(false);
 const autoCloseTimer = ref(null);
 const actorid = ref([]);
@@ -194,7 +195,7 @@ const handleActorMove = async (direction, deltaTime = 16) => {
       try {
         await sceneService.actorOperation(JSON.stringify({
           Operation: "Rotate",
-          sceneName: "mainscene",
+          sceneName: DEFAULT_SCENE_NAME,
           x: 0,
           y: -Math.PI / 36, // 5度旋转
           z: 0,
@@ -209,7 +210,7 @@ const handleActorMove = async (direction, deltaTime = 16) => {
       try {
         await sceneService.actorOperation(JSON.stringify({
           Operation: "Rotate",
-          sceneName: "mainscene",
+          sceneName: DEFAULT_SCENE_NAME,
           x: 0,
           y: Math.PI / 36, // 5度旋转
           z: 0,
@@ -236,7 +237,7 @@ const handleActorMove = async (direction, deltaTime = 16) => {
   try {
     await sceneService.actorOperation(JSON.stringify({
       Operation: "Move",
-      sceneName: "mainscene",
+      sceneName: DEFAULT_SCENE_NAME,
       x: x,
       y: y,
       z: z,
