@@ -1,5 +1,4 @@
 import logging
-import traceback
 
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtCore import Qt, QPoint
@@ -213,12 +212,8 @@ class CentralManager:
     #         return None
 
     def remove_dock(self, route_name):
-        # 1. 打印调用栈，揪出幕后黑手！
-        logger.warning(f"🚨 [CSI监控] 正在尝试删除 Dock: {route_name}")
-        logger.warning("".join(traceback.format_stack()))
-
         if route_name not in self.docks:
-            logger.warning(f"⚠️ [CSI监控] 删除失败，字典里没这个 Dock: {route_name}")
+            logger.debug(f"Dock 不存在或已删除: {route_name}")
             return
 
         logger.info(f"[CentralManager] 删除 Dock: {route_name}")

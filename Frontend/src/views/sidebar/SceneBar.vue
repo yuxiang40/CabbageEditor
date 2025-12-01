@@ -267,13 +267,11 @@ function onSceneLoaded(event_data) {
 const DeleteActor = async (scene) => {
   await waitWebChannel();
   try {
+    // 只调用 remove_actor，后端会自动关闭关联的 Object Dock
     if (window.sceneService && typeof window.sceneService.remove_actor === 'function') {
       window.sceneService.remove_actor(currentSceneName.value, scene.name);
     }
-    const widgetName = `Object_${scene.name}`;
-    if (window.appService && typeof window.appService.remove_dock_widget === 'function') {
-      window.appService.remove_dock_widget(widgetName);
-    }
+    // 从本地列表移除（后端会通过信号同步状态）
     sceneImages.value = sceneImages.value.filter(item => item.name !== scene.name);
   } catch (error) {
     console.error('删除角色失败:', error);
