@@ -6,8 +6,6 @@ from importlib import import_module
 # 1. 类型提示专用块 (IDE 和 Type Checker 读取，运行时跳过)
 if typing.TYPE_CHECKING:
     from Backend.frontend_bridge.ai_bridge import AIService  # noqa: F401
-
-    # from Backend.frontend_bridge.image_generation_bridge import ImageGenerationService  # noqa: F401
     from Backend.frontend_bridge.app_bridge import AppService  # noqa: F401
     from Backend.frontend_bridge.project_bridge import ProjectService  # noqa: F401
     from Backend.frontend_bridge.scene_bridge import SceneService  # noqa: F401
@@ -18,10 +16,6 @@ if typing.TYPE_CHECKING:
 # 2. 映射表 (字符串引用，不会触发导入)
 _ATTR_MAP = {
     "AIService": ("Backend.frontend_bridge.ai_bridge", "AIService"),
-    "ImageGenerationService": (
-        "Backend.frontend_bridge.image_generation_bridge",
-        "ImageGenerationService",
-    ),
     "AppService": ("Backend.frontend_bridge.app_bridge", "AppService"),
     "ProjectService": ("Backend.frontend_bridge.project_bridge", "ProjectService"),
     "SceneService": ("Backend.frontend_bridge.scene_bridge", "SceneService"),
