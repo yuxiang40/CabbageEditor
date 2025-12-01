@@ -5,11 +5,11 @@ from PySide6.QtCore import QObject, Signal, Slot
 from Backend.utils import SceneApplicationService, get_scene_service
 
 
-
 class SceneService(QObject):
     scene_error = Signal(str)
     actor_created = Signal(str)
     scene_loaded = Signal(str)
+    actor_removed = Signal(str)  # 新增信号：通知 Actor 已删除
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -37,6 +37,8 @@ class SceneService(QObject):
     def remove_actor(self, scene_name: str, actor_name: str) -> None:
         try:
             self.scene_service.remove_actor(scene_name, actor_name)
+            # 发出信号，让 BrowserWidget 处理 Dock 删除
+            self.actor_removed.emit(json.dumps({"scene": scene_name, "actor": actor_name}))
         except Exception as exc:
             self.scene_error.emit(json.dumps({"type": "error", "message": str(exc)}))
 
