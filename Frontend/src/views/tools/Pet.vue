@@ -16,15 +16,10 @@
 import {ref, onMounted, onUnmounted} from 'vue';
 import {useDragResize} from '@/components/ui/DragTitleBar.js';
 import { useErrorHandler } from '@/composables/useErrorHandler.js';
+import { appService } from '@/utils/bridge.js';
 
 const { error: logError } = useErrorHandler('Pet');
 const {dragState, startDrag, stopDrag, onDrag, stopResize, onResize} = useDragResize();
-
-async function waitWebChannel() {
-  if (window.appService) return true;
-  if (window.webChannelReady) { try { await window.webChannelReady; } catch {} }
-  return !!window.appService;
-}
 
 // 定义响应式状态变量
 const showContextMenu = ref(false);
@@ -80,11 +75,10 @@ const closeContextMenu = () => {
 
 // 打开AI对话栏
 const controlAITalkBar = async () => {
-  await waitWebChannel();
-  if (window.appService && typeof window.appService.add_dock_widget === 'function') {
-    window.appService.add_dock_widget("AITalkBar", "/AITalkBar", "left", "None", JSON.stringify({width: 400, height: 300}));
-  } else {
-    logError('未发现 Dock 控制通道 (appService)');
+  try {
+    await appService.addDockWidget("AITalkBar", "/AITalkBar", "left", "None", JSON.stringify({width: 400, height: 300}));
+  } catch (e) {
+    logError('Failed to open AITalkBar', e);
   }
 };
 

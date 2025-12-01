@@ -7,6 +7,7 @@
 import {onMounted, onUnmounted, ref, computed} from 'vue'
 import {useRoute} from 'vue-router'
 import { DEFAULT_SCENE_NAME } from '@/utils/constants'
+import { appService } from '@/utils/bridge.js'
 
 // 组件属性：用于启用/禁用和场景信息（如：scene）
 const props = defineProps({
@@ -56,16 +57,14 @@ function baseEventFields(e) {
 }
 
 function onKeyDown(e) {
-  if (DEBUG) console.error('[InputEventBridge] onKeyDown', e && e.key)
+  if (DEBUG) console.debug('[InputEventBridge] onKeyDown', e && e.key)
   // 全局 ESC：通过 Python 桥接打开设置 Dock（浮动居中）
   if (props.enabled && (e.key === 'Escape' || e.code === 'Escape')) {
-    if (window.appService && typeof window.appService.add_dock_widget === 'function') {
-      window.appService.add_dock_widget('SetUp', '/SetUp', 'float', 'center')
-    }
+    appService.addDockWidget('SetUp', '/SetUp', 'float', 'center').catch(() => {})
   }
   // 普通键盘事件上报：避免打断输入框编辑
   if (!props.enabled || isTypingTarget(e.target)) {
-    console.error('isTypingTarget key', e && e.key)
+    if (DEBUG) console.debug('isTypingTarget key', e && e.key)
     return
   }
   const data = {
