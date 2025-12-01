@@ -146,7 +146,9 @@ import {pythonGenerator} from 'blockly/python';
 import {useDragResize} from '@/components/ui/DragTitleBar.js';
 import DockTitleBar from '@/components/ui/DockTitleBar.vue'
 import { appService, sceneService, scriptingService } from '@/utils/bridge.js';
+import { useErrorHandler } from '@/composables/useErrorHandler.js';
 
+const { error: logError, warn: logWarn } = useErrorHandler('Object');
 const {dragState, startDrag, startResize, stopDrag, onDrag, stopResize, onResize} = useDragResize();
 const workspace = ref(null);
 const character = ref('');
@@ -218,7 +220,7 @@ const initBlocklyAndGenerators = () => {
 const saveWorkspaceToFile = async (workspaceData) => {
   try {
     if (!window.showSaveFilePicker) {
-      console.error('File System Access API不可用');
+      logError('File System Access API不可用');
       return false;
     }
 
@@ -241,7 +243,7 @@ const saveWorkspaceToFile = async (workspaceData) => {
 
     return true;
   } catch (e) {
-    console.error('保存文件失败:', e);
+    logError('保存文件失败', e);
     return false;
   }
 };
@@ -249,7 +251,7 @@ const saveWorkspaceToFile = async (workspaceData) => {
 const loadWorkspaceFromFile = async () => {
   try {
     if (!window.showOpenFilePicker) {
-      console.error('File System Access API不可用');
+      logError('File System Access API不可用');
       return false;
     }
 
@@ -266,7 +268,7 @@ const loadWorkspaceFromFile = async () => {
     const content = await file.text();
 
     if (!content || content.trim() === '') {
-      console.error('文件内容为空');
+      logError('文件内容为空');
       return false;
     }
 
@@ -276,7 +278,7 @@ const loadWorkspaceFromFile = async () => {
         typeof workspaceData !== 'object' ||
         !workspaceData.blocks ||
         typeof workspaceData.blocks !== 'object') {
-      console.error('无效的工作区数据格式');
+      logError('无效的工作区数据格式');
       return false;
     }
 
@@ -287,7 +289,7 @@ const loadWorkspaceFromFile = async () => {
     return true;
   } catch (e) {
     if (e.name !== 'AbortError') {
-      console.error('载入工作区失败:', e);
+      logError('载入工作区失败', e);
     }
     return false;
   }
@@ -298,7 +300,7 @@ const initBlockly = () => {
   try {
     const blocklyDiv = document.getElementById('blockdiv');
     if (!blocklyDiv) {
-      console.error('Blockly 容器未找到');
+      logError('Blockly 容器未找到');
       return;
     }
 

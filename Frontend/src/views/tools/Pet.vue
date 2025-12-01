@@ -15,7 +15,9 @@
 <script setup>
 import {ref, onMounted, onUnmounted} from 'vue';
 import {useDragResize} from '@/components/ui/DragTitleBar.js';
+import { useErrorHandler } from '@/composables/useErrorHandler.js';
 
+const { error: logError } = useErrorHandler('Pet');
 const {dragState, startDrag, stopDrag, onDrag, stopResize, onResize} = useDragResize();
 
 async function waitWebChannel() {
@@ -82,7 +84,7 @@ const controlAITalkBar = async () => {
   if (window.appService && typeof window.appService.add_dock_widget === 'function') {
     window.appService.add_dock_widget("AITalkBar", "/AITalkBar", "left", "None", JSON.stringify({width: 400, height: 300}));
   } else {
-    console.error('未发现 Dock 控制通道 (appService)');
+    logError('未发现 Dock 控制通道 (appService)');
   }
 };
 

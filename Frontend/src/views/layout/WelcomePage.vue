@@ -125,6 +125,9 @@ import '@/assets/welcome-page.css'
 import {useRouter} from 'vue-router';
 import { appService, sceneService } from '@/utils/bridge.js';
 import { DEFAULT_SCENE_NAME } from '@/utils/constants.js';
+import { useErrorHandler } from '@/composables/useErrorHandler.js';
+
+const { error: logError, warn: logWarn } = useErrorHandler('WelcomePage');
 
 // 控制公告显示的状态
 const currentScene = ref(DEFAULT_SCENE_NAME);
@@ -165,7 +168,7 @@ const createActor = async () => {
     await sceneService.createActor(currentScene.value, `./Resource/Cabbage/armadillo.obj`);
     await sceneService.createActor(currentScene.value, `./Resource/Cabbage/Ball.obj`);
   } catch (e) {
-    console.error("Failed to create actor:", e);
+    logError("Failed to create actor", e);
   }
 }
 
@@ -202,7 +205,7 @@ const handleActorMove = async (direction, deltaTime = 16) => {
           actorName: actorid.value[0]
         }));
       } catch (e) {
-        console.error("Failed to rotate actor:", e);
+        logError("Failed to rotate actor", e);
       }
       return;
     case 'rotateLeft':
@@ -217,7 +220,7 @@ const handleActorMove = async (direction, deltaTime = 16) => {
           actorName: actorid.value[0]
         }));
       } catch (e) {
-        console.error("Failed to rotate actor:", e);
+        logError("Failed to rotate actor", e);
       }
       return;
   }
@@ -244,7 +247,7 @@ const handleActorMove = async (direction, deltaTime = 16) => {
       actorName: actorid.value[0]
     }));
   } catch (e) {
-    console.error("Failed to move actor:", e);
+    logError("Failed to move actor", e);
   }
 };
 
@@ -286,7 +289,7 @@ const handleVersionSelect = (version) => {
       localStorage.setItem('selectedVersion', version)
     }
   } catch (e) {
-    console.warn('localStorage access error:', e)
+    logWarn('localStorage access error', e)
   }
 }
 
@@ -296,7 +299,7 @@ const openSetup = async (index) => {
   try {
     await appService.addDockWidget("SetUp", "/SetUp", "float", "center", JSON.stringify(size));
   } catch (e) {
-    console.error("Failed to open setup:", e);
+    logError("Failed to open setup", e);
   }
 };
 
@@ -304,7 +307,7 @@ const Out = async () => {
   try {
     await appService.closeProcess();
   } catch (e) {
-    console.error("Failed to close process:", e);
+    logError("Failed to close process", e);
   }
 }
 
@@ -321,7 +324,7 @@ const loadArchives = () => {
       time: archive.time
     }));
   } catch (e) {
-    console.error('加载存档失败:', e);
+    logError('加载存档失败', e);
   }
 }
 
@@ -339,7 +342,7 @@ const loadSave = async (save) => {
       router.push('/MainPage');
     }
   } catch (error) {
-    console.error('加载存档失败:', error);
+    logError('加载存档失败', error);
   }
 }
 

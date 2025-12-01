@@ -121,6 +121,9 @@ import {useDragResize} from '@/components/ui/DragTitleBar.js';
 import DockTitleBar from '@/components/ui/DockTitleBar.vue';
 import { appService, sceneService, projectService } from '@/utils/bridge.js';
 import { DEFAULT_SCENE_NAME } from '@/utils/constants.js';
+import { useErrorHandler } from '@/composables/useErrorHandler.js';
+
+const { error: logError, warn: logWarn } = useErrorHandler('SceneBar');
 
 const FileTypeLabel = (type) => {
   const lowerType = (type || 'obj').toLowerCase();
@@ -157,7 +160,7 @@ const ControlObject = async (scene) => {
       height: 640
     }));
   } catch (e) {
-    console.error("Failed to open Object dock:", e);
+    logError("Failed to open Object dock", e);
   }
 };
 
@@ -171,7 +174,7 @@ const UpdateSunPosition = async () => {
   try {
     await sceneService.sunDirection(payload);
   } catch (e) {
-    console.error("Failed to update sun position:", e);
+    logError("Failed to update sun position", e);
   }
 };
 
@@ -182,7 +185,7 @@ const SaveScene = async () => {
   try {
     await projectService.sceneSave(JSON.stringify(sceneData));
   } catch (e) {
-    console.error("Failed to save scene:", e);
+    logError("Failed to save scene", e);
   }
 };
 
@@ -196,12 +199,12 @@ const CloseModelDropdown = () => {
 
 const ImportLightSource = async () => {
   ShowModelDropdown.value = false;
-  console.warn('ImportLightSource 功能未实现');
+  logWarn('ImportLightSource 功能未实现');
 };
 
 const ImportCamera = async () => {
   ShowModelDropdown.value = false;
-  console.warn('ImportCamera 功能未实现');
+  logWarn('ImportCamera 功能未实现');
 };
 
 /**
@@ -226,7 +229,7 @@ const HandleFileImport = async () => {
       addActorToList(result.actor);
     }
   } catch (e) {
-    console.error("File import failed:", e);
+    logError("File import failed", e);
   }
 };
 
@@ -238,7 +241,7 @@ const HandleMultimediaImport = async () => {
       addActorToList(result.actor);
     }
   } catch (e) {
-    console.error("Multimedia import failed:", e);
+    logError("Multimedia import failed", e);
   }
 };
 
@@ -254,13 +257,13 @@ const HandleSceneImport = async () => {
       }));
     }
   } catch (e) {
-    console.error("Scene import failed:", e);
+    logError("Scene import failed", e);
   }
 };
 
 const ToggleRecord = () => {
   recording.value = !recording.value;
-  console.warn('录制功能未实现');
+  logWarn('录制功能未实现');
 };
 
 const DeleteActor = async (scene) => {
@@ -274,7 +277,7 @@ const DeleteActor = async (scene) => {
       // 忽略（可能 Dock 不存在）
     }
   } catch (e) {
-    console.error('删除角色失败:', e);
+    logError('删除角色失败', e);
   }
 };
 
@@ -308,7 +311,7 @@ const CloseFloat = async () => {
   try {
     await appService.removeDockWidget("SceneBar");
   } catch (e) {
-    console.error("Failed to close dock:", e);
+    logError("Failed to close dock", e);
   }
 };
 

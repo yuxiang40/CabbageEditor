@@ -36,7 +36,9 @@ import {ref, onMounted, onUnmounted} from 'vue';
 import {useDragResize} from '@/components/ui/DragTitleBar.js';
 import {useRouter} from 'vue-router';
 import { appService, projectService } from '@/utils/bridge.js';
+import { useErrorHandler } from '@/composables/useErrorHandler.js';
 
+const { error: logError } = useErrorHandler('SetUp');
 const router = useRouter();
 const {stopDrag, onDrag} = useDragResize();
 const showContextMenu = ref(false);
@@ -48,7 +50,7 @@ const CloseDock = async () => {
   try {
     await appService.removeDockWidget("SetUp");
   } catch (e) {
-    console.error("Failed to close SetUp dock:", e);
+    logError("Failed to close SetUp dock", e);
   }
 };
 
@@ -64,7 +66,7 @@ const Archive = async () => {
     try {
       await projectService.sceneSave(JSON.stringify(SceneData));
     } catch (e) {
-      console.error("Failed to save scene:", e);
+      logError("Failed to save scene", e);
     }
   }
 
@@ -95,7 +97,7 @@ const Archive = async () => {
     await appService.removeDockWidget("SceneBar");
     await appService.removeDockWidget("SetUp");
   } catch (error) {
-    console.error('存档失败:', error);
+    logError('存档失败', error);
   }
 }
 
@@ -108,7 +110,7 @@ const GoWelcome = async () => {
     await appService.removeDockWidget("SceneBar");
     await appService.removeDockWidget("SetUp");
   } catch (e) {
-    console.error("Failed to go welcome:", e);
+    logError("Failed to go welcome", e);
   }
 };
 
@@ -116,7 +118,7 @@ const Out = async () => {
   try {
     await appService.closeProcess();
   } catch (e) {
-    console.error("Failed to close process:", e);
+    logError("Failed to close process", e);
   }
 }
 
