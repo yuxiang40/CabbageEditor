@@ -1,3 +1,9 @@
+"""
+综合复杂对话测试
+
+验证多轮对话和工具调用的正确处理。
+"""
+
 import unittest
 import json
 from unittest.mock import patch
@@ -6,7 +12,7 @@ import os
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 # 添加项目根目录到 sys.path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../..")))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../../..")))
 
 # 假设导入路径已正确设置
 from Backend.artificial_intelligence.service.integrated import (
@@ -49,7 +55,7 @@ class TestIntegratedComplexDialogue(unittest.TestCase):
                 content=json.dumps(tool_content), tool_call_id="call_123", name="generate_image"
             ),
             # 第四轮：AI 回复（对图片的评论）
-            # 我们的逻辑应该把上面的 Tool 图片“吸附”到这条消息上
+            # 我们的逻辑应该把上面的 Tool 图片"吸附"到这条消息上
             AIMessage(content="图片生成好了，你看怎么样？"),
         ]
 

@@ -138,8 +138,20 @@ def load_video_tools(config: AIConfig) -> List[StructuredTool]:
                 error_message="图生视频必须提供图片 URL"
             ).to_envelope(interface_type="video")
 
-        # 准备图片 URL（直接使用，不做解析转换）
+        # 准备图片 URL
         input_image_url = data.image_url
+
+        # 如果是 fileid:// URL，解析为真实 URL
+        if input_image_url.startswith("fileid://"):
+            file_id = input_image_url[9:]  # 提取 "fileid://" 后的部分
+            try:
+                input_image_url = media_registry.resolve(file_id, timeout=600.0)
+                logger.debug(f"解析 file_id {file_id} -> {input_image_url}")
+            except Exception as e:
+                logger.error(f"解析 file_id {file_id} 失败: {e}")
+                return build_error_result(
+                    error_message=f"无法解析图片 file_id: {e}"
+                ).to_envelope(interface_type="video")
 
         # 如果是本地文件，尝试压缩以避免上传超时
         if input_image_url.startswith("file://"):

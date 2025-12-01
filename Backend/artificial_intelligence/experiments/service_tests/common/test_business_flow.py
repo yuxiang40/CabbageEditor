@@ -1,3 +1,10 @@
+"""
+业务流程测试
+
+完整的业务流程测试。验证从服务入口 -> 工具加载 -> 工具执行 (Mocked Client) -> 响应适配器 -> JSON Envelope 的完整链路。
+确保业务逻辑（参数解析、验证、响应格式化）正确工作。
+"""
+
 import unittest
 import json
 import sys
@@ -5,7 +12,7 @@ import os
 from unittest.mock import MagicMock, patch
 
 # Add project root to sys.path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../..")))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../../..")))
 
 from Backend.artificial_intelligence.service.text import handle_text_generation
 from Backend.artificial_intelligence.service.image import handle_image_generation
@@ -17,8 +24,8 @@ from Backend.artificial_intelligence.service.speech import handle_speech_generat
 class TestBusinessFlow(unittest.TestCase):
     """
     Full-process business flow tests.
-    These tests verify the entire chain from Service Entry -> Tool Loading -> Tool Execution (Mocked Client) -> \
-Response Adapter -> JSON Envelope.
+    These tests verify the entire chain from Service Entry -> Tool Loading -> Tool Execution (Mocked Client) ->
+    Response Adapter -> JSON Envelope.
     They ensure that the business logic (parameter parsing, validation, response formatting) works correctly.
     """
 

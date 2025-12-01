@@ -194,10 +194,26 @@ def build_success_response(
     顶层: session_id, error_code(0), status_info("ok"), llm_content(list), metadata(dict)
     第二层: role, interface_type, sent_time_stamp(int), part(list)
     第三层: part 元素包含 content_type / content_text|content_url / 可选 parameter(dict)
+
+    注意：
+    - 当提供 parts 参数时，会自动解析 fileid:// URL（用于独立接口）
+    - 当提供 llm_content 参数时，假定已经解析过，不再重复解析（用于流式输出）
     """
     if llm_content is None:
         if parts is None:
             parts = []
+
+        # 自动解析 parts 中的 fileid:// URL（独立接口需要返回真实 URL 给用户）
+        from Backend.artificial_intelligence.tools.response_adapter import resolve_parts
+
+        try:
+            parts = resolve_parts(parts, timeout=600.0)
+        except Exception as e:
+            # 解析失败时记录错误但不中断流程，保留 fileid:// 格式
+            import logging
+
+            logging.getLogger(__name__).warning(f"解析 parts 中的 file_id 失败: {e}")
+
         llm_content = [
             {
                 "role": role,

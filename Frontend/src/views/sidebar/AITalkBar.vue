@@ -21,7 +21,8 @@
                  class="p-3 bg-[#E8E8E8]/80 rounded-lg shadow-sm border border-gray-100 space-y-2"
                  :class="{
                    'opacity-70': message.status === 'sending',
-                   'border-red-300 bg-red-50/50': message.status === 'failed'
+                   'border-red-300 bg-red-50/50': message.status === 'failed',
+                   'border-purple-300 animate-pulse': message.status === 'streaming'
                  }">
               <div>
                 <span :class="{
@@ -91,6 +92,9 @@
               </button>
               <button @click="triggerImageSelect('scene')" class="px-3 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 whitespace-nowrap">
                 导入场景
+              </button>
+              <button @click="useStream = !useStream" class="px-3 py-2 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 whitespace-nowrap" :class="useStream ? 'bg-purple-500 text-white hover:bg-purple-600 focus:ring-purple-500' : 'bg-gray-400 text-white hover:bg-gray-500 focus:ring-gray-400'">
+                {{ useStream ? '流式' : '普通' }}
               </button>
 
               <div class="relative" @keydown.escape="hidePrompts">
@@ -229,6 +233,10 @@ function ensureSessionId() {
 const isSending = ref(false); // 发送状态
 const sendTimeout = ref(null); // 发送超时定时器
 const MESSAGE_TIMEOUT = 30000; // 30秒超时
+const useStream = ref(true); // 是否使用流式输出
+const currentStreamingMessage = ref(null); // 当前正在流式接收的消息索引
+const streamCompletionTimer = ref(null); // 流式完成检测定时器
+const STREAM_COMPLETION_DELAY = 300000; // 5分钟内无新chunk则认为完成
 
 // 图片相关
 const imageInputRef = ref(null);
@@ -403,9 +411,20 @@ const SendMessageToAI = async (query, extra = {}) => {
   // 返回 Promise 以便调用者处理结果
   return new Promise((resolve, reject) => {
     try {
-      if (window.aiService && typeof window.aiService.send_message_to_ai === 'function') {
-        window.aiService.send_message_to_ai(payload);
-        resolve(); // WebChannel 是单向通信，假设发送成功
+      if (window.aiService) {
+        if (useStream.value && typeof window.aiService.send_message_to_ai_stream === 'function') {
+          // 使用流式接口
+          window.aiService.send_message_to_ai_stream(payload);
+          resolve();
+        } else if (typeof window.aiService.send_message_to_ai === 'function') {
+          // 使用非流式接口
+          window.aiService.send_message_to_ai(payload);
+          resolve();
+        } else {
+          const error = new Error("未发现 AI 通道 (aiService)");
+          console.error(error.message);
+          reject(error);
+        }
       } else {
         const error = new Error("未发现 AI 通道 (aiService/pyBridge)");
         console.error(error.message);
@@ -505,6 +524,11 @@ const sendMessage = async () => {
     // WebChannel 是单向的，我们假设发送成功
     // 实际的成功会在 receiveAIMessage 中确认
     messages.value[messageIndex].status = 'sent';
+    
+    // 如果使用流式模式，重置流式状态
+    if (useStream.value) {
+      currentStreamingMessage.value = null;
+    }
   } catch (error) {
     console.error('发送消息失败:', error);
     messages.value[messageIndex].status = 'failed';
@@ -563,6 +587,135 @@ const convertFileUrlToDataUrl = async (fileUrl) => {
     }
   }
   return fileUrl;
+};
+
+// 流式消息接收处理
+window.receiveAIMessageChunk = async (data) => {
+  try {
+    let message = data;
+    if (typeof data === 'string') {
+      try {
+        message = JSON.parse(data);
+      } catch {
+        message = {content: data};
+      }
+    }
+
+    if (message.session_id) {
+      sessionId.value = message.session_id;
+    }
+
+    // 收到第一个流式块时，将用户消息标记为成功
+    if (currentStreamingMessage.value === null) {
+      const lastUserMessage = messages.value.slice().reverse().find(m => m.sender === 'User');
+      if (lastUserMessage && (lastUserMessage.status === 'sending' || lastUserMessage.status === 'sent')) {
+        lastUserMessage.status = 'success';
+      }
+      
+      // 清除旧的定时器（如果存在）
+      if (streamCompletionTimer.value) {
+        clearTimeout(streamCompletionTimer.value);
+        streamCompletionTimer.value = null;
+      }
+    }
+
+    if (message.error_code !== 0) {
+      console.error('AI处理错误:', message.status_info);
+      const lastUserMessage = messages.value.slice().reverse().find(m => m.sender === 'User');
+      if (lastUserMessage) {
+        lastUserMessage.status = 'failed';
+        lastUserMessage.error = message.status_info;
+      }
+      // 标记流式消息失败
+      if (currentStreamingMessage.value !== null) {
+        messages.value[currentStreamingMessage.value].status = 'failed';
+      }
+      currentStreamingMessage.value = null;
+      return;
+    }
+
+    // 重置流式完成定时器
+    if (streamCompletionTimer.value) {
+      clearTimeout(streamCompletionTimer.value);
+    }
+
+    // 处理流式内容
+    if (message.llm_content && Array.isArray(message.llm_content)) {
+      for (const content of message.llm_content) {
+        if (content.role === 'assistant') {
+          let textContent = "";
+          let images = [];
+          let videos = [];
+          let audios = [];
+          
+          if (content.part && Array.isArray(content.part)) {
+            for (const part of content.part) {
+              if (part.content_type === 'text') {
+                textContent += part.content_text + "\n";
+              } else if (part.content_type === 'image') {
+                images.push({
+                  preview: part.content_url,
+                  name: 'image'
+                });
+              } else if (part.content_type === 'video') {
+                const videoUrl = await convertFileUrlToDataUrl(part.content_url);
+                videos.push({
+                  url: videoUrl,
+                  name: 'video'
+                });
+              } else if (part.content_type === 'audio') {
+                const audioUrl = await convertFileUrlToDataUrl(part.content_url);
+                audios.push({
+                  url: audioUrl,
+                  name: 'audio'
+                });
+              }
+            }
+          }
+          
+          // 每个 chunk 都是一条独立的消息
+          const msgObj = {
+            sender: "AI",
+            text: textContent.trim(),
+            status: 'success',  // 直接标记为成功，因为是完整的 chunk
+            images: images.length > 0 ? images : undefined,
+            videos: videos.length > 0 ? videos : undefined,
+            audios: audios.length > 0 ? audios : undefined
+          };
+          
+          if (images.length === 1 && !msgObj.images) {
+            msgObj.imageData = images[0].preview;
+            msgObj.imageName = images[0].name;
+          }
+          
+          messages.value.push(msgObj);
+          
+          // 记录当前消息索引用于错误处理
+          currentStreamingMessage.value = messages.value.length - 1;
+        }
+      }
+    }
+
+    // 设置流式完成检测定时器（用于检测流式输出是否结束）
+    streamCompletionTimer.value = setTimeout(() => {
+      // 重置流式状态，等待下一轮流式输出
+      currentStreamingMessage.value = null;
+    }, STREAM_COMPLETION_DELAY);
+
+    // 滚动到底部
+    nextTick(() => {
+      const chatHistory = chatHistoryRef.value;
+      if (chatHistory) {
+        chatHistory.scrollTop = chatHistory.scrollHeight;
+      }
+    });
+  } catch (e) {
+    console.error('处理AI流式消息失败:', e);
+    if (currentStreamingMessage.value !== null) {
+      messages.value[currentStreamingMessage.value].status = 'failed';
+    }
+    currentStreamingMessage.value = null;
+  }
 };
 
 window.receiveAIMessage = async (data) => {
@@ -729,6 +882,16 @@ onMounted(async () => {
     } catch {
     }
   }
+  
+  // 注册流式消息接收器
+  if (window.aiService && window.aiService.ai_response_chunk) {
+    try {
+      window.aiService.ai_response_chunk.connect(window.receiveAIMessageChunk);
+    } catch (e) {
+      console.error('注册流式接收器失败:', e);
+    }
+  }
+  
   // 点击外部关闭提示词面板
   document.addEventListener('click', handleGlobalClick, true);
 });
@@ -760,12 +923,28 @@ onUnmounted(() => {
     } catch {
     }
   }
+  
+  // 断开流式消息接收器
+  if (window.aiService && window.aiService.ai_response_chunk) {
+    try {
+      window.aiService.ai_response_chunk.disconnect(window.receiveAIMessageChunk);
+    } catch (e) {
+      console.error('断开流式接收器失败:', e);
+    }
+  }
+  
   document.removeEventListener('click', handleGlobalClick, true);
   
   // 清理超时定时器
   if (sendTimeout.value) {
     clearTimeout(sendTimeout.value);
     sendTimeout.value = null;
+  }
+  
+  // 清理流式完成定时器
+  if (streamCompletionTimer.value) {
+    clearTimeout(streamCompletionTimer.value);
+    streamCompletionTimer.value = null;
   }
 });
 </script>

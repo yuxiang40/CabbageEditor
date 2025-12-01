@@ -405,6 +405,14 @@ def _handle_integrated_entrance_stream_inner(
                         tool_parts = _parse_tool_parts(msg.content)
                         logger.debug(f"[Stream] 解析 ToolMessage: {tool_parts}")
 
+                        # 解析 parts 中的 fileid:// URL（流式输出也需要返回真实 URL 给用户）
+                        from Backend.artificial_intelligence.tools.response_adapter import resolve_parts
+                        try:
+                            tool_parts = resolve_parts(tool_parts, timeout=600.0)
+                            logger.debug(f"[Stream] 解析后的 tool_parts: {tool_parts}")
+                        except Exception as e:
+                            logger.warning(f"[Stream] 解析 tool_parts 中的 file_id 失败: {e}")
+
                         for part in tool_parts:
                             c_type = part.get("content_type")
                             if c_type in ["image", "audio", "video", "text"]:

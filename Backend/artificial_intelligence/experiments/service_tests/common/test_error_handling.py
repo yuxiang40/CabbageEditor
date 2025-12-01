@@ -1,3 +1,9 @@
+"""
+错误处理测试
+
+验证各服务的错误处理机制，确保错误响应也是完整的三层结构。
+"""
+
 import unittest
 import json
 from unittest.mock import MagicMock, patch
@@ -5,7 +11,7 @@ import sys
 import os
 
 # 添加项目根目录到 sys.path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../..")))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../../..")))
 
 from Backend.artificial_intelligence.service.text import handle_text_generation
 from Backend.artificial_intelligence.service.image import handle_image_generation

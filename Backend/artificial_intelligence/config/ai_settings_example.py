@@ -99,6 +99,15 @@ AI_SETTINGS: Dict[str, Any] = {
             "model": "wan2.2-i2v-flash",
             "base_url": "https://dashscope.aliyuncs.com/api/v1",
         },
+        "omni": {
+            "enable": True,
+            "provider": "siliconflow",
+            "model": "Qwen/Qwen3-Omni-30B-A3B-Instruct",
+            "max_frames": 16,
+            "fps": 1.0,
+            "image_detail": "high",
+            "request_timeout": 120.0,
+        },
     },
     "tts": {
         # 火山引擎 TTS 配置

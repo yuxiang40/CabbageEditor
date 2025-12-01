@@ -138,12 +138,15 @@ class MediaResourceRegistry:
         # 从配置获取参数
         session_ttl = 86400
         max_items_per_session = 50
+        encode_local_to_base64 = False
         try:
             cfg = get_ai_config()
             session_cfg = getattr(cfg, "session", None)
             if session_cfg:
                 if hasattr(session_cfg, "ttl_seconds"):
                     session_ttl = session_cfg.ttl_seconds
+                # if hasattr(session_cfg, "encode_local_files_to_base64"):
+                #     encode_local_to_base64 = session_cfg.encode_local_files_to_base64
         except Exception:
             pass
 
@@ -187,13 +190,14 @@ class MediaResourceRegistry:
         self._records_lock = threading.Lock()
         self._session_ttl = session_ttl
         self._max_items_per_session = max_items_per_session
+        self._encode_local_to_base64 = encode_local_to_base64
         self._cleanup_interval = 300  # 5 分钟清理一次
         self._last_cleanup = time.time()
         self._initialized = True
 
         logger.info(
             f"MediaResourceRegistry 初始化完成，线程池大小: {max_workers}, "
-            f"session_ttl: {session_ttl}s"
+            f"session_ttl: {session_ttl}s, encode_local_to_base64: {encode_local_to_base64}"
         )
 
     def _generate_file_id(self) -> str:
@@ -239,6 +243,28 @@ class MediaResourceRegistry:
             logger.debug(f"清理了 {len(expired_sessions)} 个过期会话的媒体记录")
 
         self._last_cleanup = current_time
+
+    def _convert_to_base64(self, file_url: str) -> str:
+        """
+        将本地 file:// URL 转换为 base64 data URI
+
+        参数:
+        - file_url: file:// 格式的本地文件 URL
+
+        返回:
+        - data URI 格式的 base64 字符串（data:image/xxx;base64,...）
+
+        异常:
+        - 如果文件不存在或无法读取，返回原 URL
+        """
+        try:
+            from Backend.artificial_intelligence.models.utils import file_url_to_data_uri
+            result = file_url_to_data_uri(file_url)
+            logger.debug(f"本地文件已转换为 base64: {file_url[:50]}...")
+            return result
+        except Exception as e:
+            logger.warning(f"base64 转换失败，返回原 URL: {e}")
+            return file_url
 
     # ==================== 异步任务提交（原 FileRegistry 功能）====================
 
@@ -395,22 +421,29 @@ class MediaResourceRegistry:
 
     # ==================== URL 解析（原 FileRegistry 功能）====================
 
-    def resolve(self, file_id: str, timeout: float = 600.0) -> str:
+    def resolve(self, file_id: str, timeout: float = 600.0, encode_to_base64: bool | None = None) -> str:
         """
         获取 file_id 对应的 URL，异步任务会阻塞等待完成
 
         参数:
         - file_id: 任务 ID
         - timeout: 超时时间（秒），默认 600 秒
+        - encode_to_base64: 是否将本地文件 URL 转换为 base64 编码
+          - True: 强制转换本地文件为 base64
+          - False: 不转换，保持原 URL
+          - None: 使用全局配置 (默认)
 
         返回:
-        - url: 最终 URL（本地 file:// 或云端 http(s)://）
+        - url: 最终 URL（如启用 base64 编码，本地文件会转为 data:image/xxx;base64,... 格式）
 
         异常:
         - KeyError: file_id 不存在
         - TimeoutError: 任务超时
         - RuntimeError: 任务执行失败
         """
+        # 确定是否启用 base64 编码：优先使用参数，否则使用全局配置
+        should_encode = encode_to_base64 if encode_to_base64 is not None else self._encode_local_to_base64
+
         with self._records_lock:
             if file_id not in self._records:
                 raise KeyError(f"未知的 file_id: {file_id}")
@@ -419,7 +452,11 @@ class MediaResourceRegistry:
 
             # 如果已有缓存的 URL，直接返回
             if record.content_url:
-                return record.content_url
+                url = record.content_url
+                # 如果启用 base64 编码且是本地文件，转换为 base64
+                if should_encode and url.startswith("file://"):
+                    return self._convert_to_base64(url)
+                return url
 
         # 没有 future 表示非异步任务，但也没有 URL，说明出错了
         if record.future is None:
@@ -428,6 +465,9 @@ class MediaResourceRegistry:
         # 等待异步任务完成
         try:
             url = record.future.result(timeout=timeout)
+            # 如果启用 base64 编码且是本地文件，转换为 base64
+            if should_encode and url.startswith("file://"):
+                return self._convert_to_base64(url)
             return url
         except FutureTimeoutError:
             raise TimeoutError(f"任务 {file_id} 超时（{timeout}秒）") from None
@@ -439,6 +479,7 @@ class MediaResourceRegistry:
         self,
         file_ids: List[str],
         timeout: float = 600.0,
+        encode_to_base64: bool | None = None,
     ) -> Dict[str, str]:
         """
         批量解析 file_ids
@@ -446,13 +487,14 @@ class MediaResourceRegistry:
         参数:
         - file_ids: file_id 列表
         - timeout: 总超时时间（秒）
+        - encode_to_base64: 是否将本地文件 URL 转换为 base64 编码（None 表示使用全局配置）
 
         返回:
-        - {file_id: url} 映射
+        - {file_id: url} 映射（如启用 base64 编码，本地文件会转为 base64 格式）
         """
         results = {}
         for fid in file_ids:
-            results[fid] = self.resolve(fid, timeout=timeout)
+            results[fid] = self.resolve(fid, timeout=timeout, encode_to_base64=encode_to_base64)
         return results
 
     # ==================== 记录查询 ====================

@@ -147,8 +147,28 @@ class LingyaImageClient(BaseAPIClient):
         for source in image_urls:
             if not source:
                 continue
+            # 如果是 fileid:// URL，解析为真实 URL
+            if source.startswith("fileid://"):
+                from Backend.artificial_intelligence.service.media_registry import get_media_registry
+                file_id = source[9:]  # 提取 "fileid://" 后的部分
+                try:
+                    resolved_url = get_media_registry().resolve(file_id, timeout=600.0)
+                    # 递归处理解析后的 URL（可能是 file:// 或 http://）
+                    if resolved_url.startswith(("http://", "https://")):
+                        images.append(resolved_url)
+                    elif resolved_url.startswith("data:"):
+                        images.append(resolved_url)
+                    else:
+                        data = file_url_to_data_uri(resolved_url)
+                        if data:
+                            images.append(data)
+                except Exception as e:
+                    # 记录错误但不中断整个流程
+                    import logging
+                    logging.getLogger(__name__).error(f"解析 file_id {file_id} 失败: {e}")
+                    continue
             # 如果是HTTP(S) URL，直接使用
-            if source.startswith(("http://", "https://")):
+            elif source.startswith(("http://", "https://")):
                 images.append(source)
             # 如果是data URI，直接使用
             elif source.startswith("data:"):

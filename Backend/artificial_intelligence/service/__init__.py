@@ -14,6 +14,12 @@ def __getattr__(name: str):
         )
 
         return handle_integrated_entrance
+    elif name == "handle_integrated_entrance_stream":
+        from Backend.artificial_intelligence.service.integrated import (
+            handle_integrated_entrance_stream,
+        )
+
+        return handle_integrated_entrance_stream
     elif name == "handle_image_generation":
         from Backend.artificial_intelligence.service.image import (
             handle_image_generation,
@@ -67,6 +73,14 @@ def __getattr__(name: str):
         )
 
         return get_file_registry
+    elif name == "warmup_all":
+        from Backend.artificial_intelligence.service.warmup import warmup_all
+
+        return warmup_all
+    elif name == "warmup_minimal":
+        from Backend.artificial_intelligence.service.warmup import warmup_minimal
+
+        return warmup_minimal
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -81,4 +95,6 @@ __all__ = [
     "session_concurrency",
     "get_media_registry",
     "get_file_registry",  # 兼容别名
+    "warmup_all",
+    "warmup_minimal",
 ]

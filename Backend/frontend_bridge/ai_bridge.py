@@ -6,13 +6,15 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from PySide6.QtCore import QObject, Signal, Slot, QTimer
 
-from Backend.artificial_intelligence.service import handle_integrated_entrance
+from Backend.artificial_intelligence.service import (
+    handle_integrated_entrance,
+    handle_integrated_entrance_stream,
+    warmup_all,
+)
 from Backend.artificial_intelligence.service.common import build_error_response
-from Backend.artificial_intelligence.config.ai_config import get_ai_config
 
 from Backend.local_storage import payload_processor
 
-from Backend.artificial_intelligence.models import get_chat_model
 from Backend.utils import get_logger
 
 logger = get_logger(__name__)
@@ -25,30 +27,9 @@ def _format_exception(exc: BaseException) -> str:
     return str(exc) or exc.__class__.__name__
 
 
-def _warmup_llm_connection() -> None:
-    """后台线程执行最小 LLM 请求，提前建立连接。"""
-    try:
-        cfg = get_ai_config()
-        chat_cfg = cfg.chat
-        llm = get_chat_model(
-            cfg,
-            provider_name=chat_cfg.provider,
-            model_name=chat_cfg.model,
-            temperature=chat_cfg.temperature,
-            request_timeout=chat_cfg.request_timeout,
-        )
-        warmup_prompt = [
-            {"role": "system", "content": "预热：请忽略此消息。"},
-            {"role": "user", "content": "ping"},
-        ]
-        # llm.invoke(warmup_prompt)
-        logger.debug("LLM warmup completed")
-    except Exception as exc:
-        logger.debug("LLM warmup skipped: %s", exc)
-
-
 class AIService(QObject):
     ai_response = Signal(str)
+    ai_response_chunk = Signal(str)  # 流式输出信号
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -64,8 +45,8 @@ class AIService(QObject):
         self._timer.timeout.connect(self._process_event_loop)
         self._timer.start(10)  # 每 10ms 处理一次事件循环
 
-        # 预热 LLM 连接，避免首轮对话长时间握手
-        self._executor.submit(_warmup_llm_connection)
+        # 预热系统组件（配置、存储、HTTP 客户端、Agent）
+        self._executor.submit(warmup_all)
 
     def _process_event_loop(self) -> None:
         """处理 asyncio 事件循环（由 QTimer 定期调用）"""
@@ -83,6 +64,17 @@ class AIService(QObject):
         前端需发送符合 llms.txt 定义的标准 JSON 结构 (包含 llm_content)
         """
         task = self._loop.create_task(self._process_ai_message(ai_message))
+        self._active_tasks.add(task)
+        task.add_done_callback(self._active_tasks.discard)
+
+    @Slot(str)
+    def send_message_to_ai_stream(self, ai_message: str) -> None:
+        """
+        发送消息到 AI（流式输出）
+        前端需发送符合 llms.txt 定义的标准 JSON 结构 (包含 llm_content)
+        通过 ai_response_chunk 信号逐步返回结果
+        """
+        task = self._loop.create_task(self._process_ai_message_stream(ai_message))
         self._active_tasks.add(task)
         task.add_done_callback(self._active_tasks.discard)
 
@@ -109,17 +101,22 @@ class AIService(QObject):
                 self._executor, handle_integrated_entrance, payload
             )
 
-            # 若有 token，仅在回传给前端时复用，用于本地匹配，不进入实际 AI 请求/响应格式
+            # 若有 token,仅在回传给前端时复用,用于本地匹配,不进入实际 AI 请求/响应格式
             try:
                 result_obj = json.loads(result)
-                logger.info(f"[AI Bridge] AI 返回结果，开始后处理: {json.dumps(result_obj, ensure_ascii=False)[:500]}")
-                # 同步处理输出 payload（下载云端媒体资源）
+                # 提取关键信息用于日志
+                session_id = result_obj.get("session_id", "N/A")
+                interface_type = result_obj.get("interface_type", "N/A")
+                has_content = "llm_content" in result_obj
+                logger.info(
+                    f"[AI Bridge] AI 返回结果 [session={session_id}, type={interface_type}, has_content={has_content}]"
+                )
+                # 同步处理输出 payload(下载云端媒体资源)
                 result_obj = payload_processor.process_output_payload(result_obj)
-                logger.info(f"[AI Bridge] 后处理完成: {json.dumps(result_obj, ensure_ascii=False)[:500]}")
-                print("AI 处理后响应：", result_obj)
+                logger.info(f"[AI Bridge] 后处理完成 [session={session_id}]")
             except Exception as e:
-                logger.exception(f"[AI Bridge] 后处理错误：{e}")
-                raise ValueError(f"后处理错误：{e}") from e
+                logger.exception(f"[AI Bridge] 后处理错误:{e}")
+                raise ValueError(f"后处理错误:{e}") from e
             metadata = result_obj.get("metadata")
             if not isinstance(metadata, dict):
                 metadata = {}
@@ -143,11 +140,122 @@ class AIService(QObject):
 
             error_payload = build_error_response(
                 interface_type="integrated",
-                session_id=(msg_data.get("session_id") if isinstance(msg_data, dict) else None),
+                session_id=(
+                    msg_data.get("session_id") if isinstance(msg_data, dict) else None
+                ),
                 exc=exc,
                 metadata=metadata,
             )
             self.ai_response.emit(error_payload)
+
+    async def _process_ai_message_stream(self, ai_message: str) -> None:
+        """协程：流式处理 AI 消息"""
+        msg_data: dict | None = None
+        token = None
+        try:
+            msg_data = json.loads(ai_message)
+            payload = msg_data if isinstance(msg_data, dict) else {"message": msg_data}
+
+            # 取出 token，确保不进入下游 API 结构
+            if isinstance(payload, dict):
+                token = payload.pop("token", None) or token
+                meta_in = payload.get("metadata")
+                if isinstance(meta_in, dict) and "token" in meta_in:
+                    token = meta_in.pop("token") or token
+
+            # 异步处理输入 payload
+            payload = payload_processor.process_input_payload(payload)
+
+            # 在线程池中执行流式 AI 调用，实时处理每个 chunk
+            import queue
+            chunk_queue = queue.Queue()
+            stream_done = False
+            stream_error = None
+
+            def stream_worker():
+                """在线程池中执行流式处理，将 chunk 放入队列"""
+                nonlocal stream_done, stream_error
+                try:
+                    for chunk in handle_integrated_entrance_stream(payload):
+                        chunk_queue.put(("chunk", chunk))
+                except Exception as e:
+                    stream_error = e
+                    chunk_queue.put(("error", e))
+                finally:
+                    stream_done = True
+                    chunk_queue.put(("done", None))
+
+            # 在线程池中启动流式处理
+            self._executor.submit(stream_worker)
+
+            # 实时从队列中获取并发送 chunk
+            while True:
+                # 非阻塞等待，定期检查队列
+                try:
+                    msg_type, data = await self._loop.run_in_executor(
+                        None, chunk_queue.get, True, 0.1
+                    )
+                except queue.Empty:
+                    # 队列为空，继续等待
+                    await asyncio.sleep(0.01)
+                    continue
+                except Exception as e:
+                    logger.error(f"[AI Bridge Stream] 队列获取错误: {e}")
+                    await asyncio.sleep(0.01)
+                    continue
+
+                if msg_type == "done":
+                    break
+                elif msg_type == "error":
+                    raise data
+                elif msg_type == "chunk":
+                    try:
+                        chunk = data
+                        result_obj = json.loads(chunk)
+                        # 提取关键信息用于日志
+                        session_id = result_obj.get("session_id", "N/A")
+                        chunk_type = result_obj.get("chunk_type", "N/A")
+                        logger.debug(
+                            f"[AI Bridge Stream] 收到流式块 [session={session_id}, type={chunk_type}]"
+                        )
+                        # 同步处理输出 payload(下载云端媒体资源)
+                        result_obj = payload_processor.process_output_payload(result_obj)
+
+                        metadata = result_obj.get("metadata")
+                        if not isinstance(metadata, dict):
+                            metadata = {}
+                            result_obj["metadata"] = metadata
+                        if token:
+                            metadata["token"] = token
+
+                        result = json.dumps(result_obj, ensure_ascii=False)
+
+                        # 发送流式响应信号
+                        self.ai_response_chunk.emit(result)
+
+                    except Exception as e:
+                        logger.exception(f"[AI Bridge Stream] 处理流式块错误：{e}")
+                        continue
+
+        except BaseException as exc:
+            # 提取 metadata 以便透传
+            metadata = {}
+            if isinstance(msg_data, dict):
+                meta_in = msg_data.get("metadata", {})
+                metadata = meta_in if isinstance(meta_in, dict) else {}
+
+            if token:
+                metadata["token"] = token
+
+            error_payload = build_error_response(
+                interface_type="integrated",
+                session_id=(
+                    msg_data.get("session_id") if isinstance(msg_data, dict) else None
+                ),
+                exc=exc,
+                metadata=metadata,
+            )
+            self.ai_response_chunk.emit(error_payload)
 
     def cleanup(self):
         """清理资源（在 service 销毁前调用）"""

@@ -63,6 +63,19 @@ class MediaToolConfig:
 
 
 @dataclass(frozen=True)
+class OmniModelConfig:
+    """多模态理解模型配置"""
+
+    enable: bool = False
+    provider: str | None = None
+    model: str | None = None
+    max_frames: int = 16  # 视频最大帧数
+    fps: float = 1.0  # 视频帧率
+    image_detail: str = "high"  # 图片细节级别: low/high/auto
+    request_timeout: float = 120.0  # 请求超时时间（秒）
+
+
+@dataclass(frozen=True)
 class NetworkConfig:
     """网络配置"""
 
@@ -121,6 +134,7 @@ class MediaConfig:
         default_factory=ImageConstraintsConfig
     )
     video: MediaToolConfig = field(default_factory=MediaToolConfig)
+    omni: OmniModelConfig = field(default_factory=OmniModelConfig)
 
 
 @dataclass(frozen=True)
@@ -275,8 +289,29 @@ def _load_media_config(raw: Mapping[str, Any]) -> MediaConfig:
     )
 
     video = _load_media_tool(raw.get("video"))
+
+    # 加载 omni 配置
+    omni_section = raw.get("omni", {})
+    omni = (
+        OmniModelConfig(
+            enable=_as_bool(omni_section.get("enable"), False),
+            provider=omni_section.get("provider"),
+            model=omni_section.get("model"),
+            max_frames=int(omni_section.get("max_frames", 16)),
+            fps=float(omni_section.get("fps", 1.0)),
+            image_detail=str(omni_section.get("image_detail", "high")),
+            request_timeout=float(omni_section.get("request_timeout", 120.0)),
+        )
+        if isinstance(omni_section, Mapping)
+        else OmniModelConfig()
+    )
+
     return MediaConfig(
-        audio=audio, image=image, image_constraints=image_constraints, video=video
+        audio=audio,
+        image=image,
+        image_constraints=image_constraints,
+        video=video,
+        omni=omni,
     )
 
 
@@ -329,7 +364,9 @@ def _load_session_config(raw: Mapping[str, Any] | None) -> SessionConfig:
         max_sessions=int(raw.get("max_sessions", 10000)),
         max_messages_per_session=int(raw.get("max_messages_per_session", 100)),
         max_concurrent_requests=_as_optional_int(raw.get("max_concurrent_requests")),
-        file_registry_max_workers=_as_optional_int(raw.get("file_registry_max_workers")),
+        file_registry_max_workers=_as_optional_int(
+            raw.get("file_registry_max_workers")
+        ),
     )
 
 
@@ -441,6 +478,7 @@ __all__ = [
     "ToolModelConfig",
     "MediaConfig",
     "MediaToolConfig",
+    "OmniModelConfig",
     "NetworkConfig",
     "PollingConfig",
     "AudioConfig",

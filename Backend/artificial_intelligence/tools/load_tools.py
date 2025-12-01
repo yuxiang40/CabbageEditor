@@ -13,6 +13,7 @@ from Backend.artificial_intelligence.tools.media.image_tools import load_image_t
 from Backend.artificial_intelligence.tools.media.video_tools import load_video_tools
 from Backend.artificial_intelligence.tools.media.speech_tools import load_speech_tools
 from Backend.artificial_intelligence.tools.media.music_tools import load_music_tools
+from Backend.artificial_intelligence.tools.media.omni_tools import load_omni_tools
 
 
 def load_tools(config: AIConfig) -> list[BaseTool]:
@@ -24,6 +25,7 @@ def load_tools(config: AIConfig) -> list[BaseTool]:
     tools.extend(load_video_tools(config))
     tools.extend(load_speech_tools(config))
     tools.extend(load_music_tools(config))
+    tools.extend(load_omni_tools(config))
     return tools
 
 

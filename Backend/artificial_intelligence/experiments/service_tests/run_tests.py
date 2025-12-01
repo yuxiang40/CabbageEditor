@@ -4,6 +4,20 @@
 
 提供便捷的测试运行命令，支持多种运行模式。
 
+目录结构:
+    service_tests/
+    ├── fixtures/          # 可复用测试组件
+    ├── image/             # 图像服务测试
+    ├── video/             # 视频服务测试
+    ├── music/             # 音乐服务测试
+    ├── speech/            # 语音服务测试
+    ├── text/              # 文本服务测试
+    ├── common/            # 通用测试 (JSON结构、错误处理、业务流程)
+    ├── integrated/        # 综合服务测试
+    ├── stress/            # 压力测试
+    ├── conftest.py        # pytest 配置
+    └── run_tests.py       # 本脚本
+
 使用方法:
     # 运行所有测试
     python run_tests.py
@@ -22,6 +36,10 @@
 
     # 只运行图像服务测试
     python run_tests.py --image
+
+    # 运行特定目录
+    python run_tests.py common/
+    python run_tests.py image/ video/
 
     # 生成 HTML 报告
     python run_tests.py --html
