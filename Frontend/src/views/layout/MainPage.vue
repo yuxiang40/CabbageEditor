@@ -90,12 +90,10 @@
 import {ref, onMounted, onUnmounted, reactive, watch, nextTick} from 'vue';
 import {useRouter} from 'vue-router';
 import { DEFAULT_SCENE_NAME } from '@/utils/constants.js';
+import { Bridge, appService, sceneService } from '@/utils/bridge.js';
+import { useErrorHandler } from '@/composables/useErrorHandler.js';
 
-async function waitWebChannel() {
-  if (window.appService || window.sceneService) return true;
-  if (window.webChannelReady) { try { await window.webChannelReady; } catch {} }
-  return !!(window.appService || window.sceneService);
-}
+const { error: logError } = useErrorHandler('MainPage');
 
 const router = useRouter();
 
@@ -215,7 +213,7 @@ const handleKeyDown = (event) => {
   }
 };
 
-const handleCameraMove = (direction) => {
+const handleCameraMove = async (direction) => {
   const speed = 0.2;
   const {position, forward} = cameraState.value;
 
@@ -259,8 +257,10 @@ const handleCameraMove = (direction) => {
     up: [...cameraState.value.up],
     fov: cameraState.value.fov
   });
-  if (window.sceneService && typeof window.sceneService.camera_move === 'function') {
-    window.sceneService.camera_move(payload);
+  try {
+    await sceneService.cameraMove(payload);
+  } catch (e) {
+    logError('Camera move failed', e);
   }
 };
 
@@ -286,31 +286,34 @@ const handleReturnToWelcome = () => {
 // 控制包菜精显示
 const cabbagetalk = async () => {
   const size = {width: 160, height: 160};
-  await waitWebChannel();
-  if (window.appService && typeof window.appService.add_dock_widget === 'function') {
-    window.appService.add_dock_widget("Pet", "/Pet", "float", "bottom_right", JSON.stringify(size));
+  try {
+    await appService.addDockWidget("Pet", "/Pet", "float", "bottom_right", JSON.stringify(size));
+  } catch (e) {
+    logError('Failed to add Pet dock', e);
   }
 };
 
 const openSceneBar = async (index) => {
-  await waitWebChannel();
   const sceneName = tabs.value[index]?.id || DEFAULT_SCENE_NAME;
   const routePath = `/SceneBar?sceneName=${sceneName}`;
-  if (window.appService && typeof window.appService.add_dock_widget === 'function') {
-    window.appService.add_dock_widget("SceneBar", routePath, "left", "None", JSON.stringify({width: 520, height: 640}));
+  try {
+    await appService.addDockWidget("SceneBar", routePath, "left", "None", JSON.stringify({width: 520, height: 640}));
+  } catch (e) {
+    logError('Failed to open SceneBar', e);
   }
 };
 
 const createScene = async () => {
-  await waitWebChannel();
   const payload = JSON.stringify({sceneName: tabs.value[activeTab.value]?.id || DEFAULT_SCENE_NAME});
-  if (window.sceneService && typeof window.sceneService.create_scene === 'function') {
-    window.sceneService.create_scene(payload);
+  try {
+    await sceneService.createScene(payload);
+  } catch (e) {
+    logError('Failed to create scene', e);
   }
 };
 
 onMounted(async () => {
-  await waitWebChannel();
+  await Bridge.waitForChannel();
   await createScene();
   await cabbagetalk();
   document.addEventListener('keydown', handleKeyDown);
