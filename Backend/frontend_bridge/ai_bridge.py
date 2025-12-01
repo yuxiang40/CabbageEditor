@@ -28,8 +28,9 @@ def _format_exception(exc: BaseException) -> str:
 
 
 class AIService(QObject):
-    ai_response = Signal(str)
-    ai_response_chunk = Signal(str)  # 流式输出信号
+    # 统一命名信号
+    ai_inference_completed = Signal(str)
+    ai_inference_delta = Signal(str)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -126,7 +127,7 @@ class AIService(QObject):
             result = json.dumps(result_obj, ensure_ascii=False)
 
             # 发送响应信号
-            self.ai_response.emit(result)
+            self.ai_inference_completed.emit(result)
 
         except BaseException as exc:
             # 提取 metadata 以便透传
@@ -146,7 +147,7 @@ class AIService(QObject):
                 exc=exc,
                 metadata=metadata,
             )
-            self.ai_response.emit(error_payload)
+            self.ai_inference_completed.emit(error_payload)
 
     async def _process_ai_message_stream(self, ai_message: str) -> None:
         """协程：流式处理 AI 消息"""
@@ -231,7 +232,7 @@ class AIService(QObject):
                         result = json.dumps(result_obj, ensure_ascii=False)
 
                         # 发送流式响应信号
-                        self.ai_response_chunk.emit(result)
+                        self.ai_inference_delta.emit(result)
 
                     except Exception as e:
                         logger.exception(f"[AI Bridge Stream] 处理流式块错误：{e}")
@@ -255,7 +256,7 @@ class AIService(QObject):
                 exc=exc,
                 metadata=metadata,
             )
-            self.ai_response_chunk.emit(error_payload)
+            self.ai_inference_delta.emit(error_payload)
 
     def cleanup(self):
         """清理资源（在 service 销毁前调用）"""

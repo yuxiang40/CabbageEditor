@@ -327,11 +327,13 @@ onMounted(async () => {
   await waitWebChannel();
   if (window.sceneService) {
     try {
-      window.sceneService.actor_created.connect(onActorCreated);
+      // 使用新统一命名信号
+      window.sceneService.actor_creation_completed.connect(onActorCreated);
     } catch {
     }
     try {
-      window.sceneService.scene_loaded.connect(onSceneLoaded);
+      // 使用新统一命名信号
+      window.sceneService.scene_load_completed.connect(onSceneLoaded);
     } catch {
     }
   }
@@ -344,11 +346,13 @@ onUnmounted(() => {
   document.removeEventListener('mouseup', stopDrag);
   if (window.sceneService) {
     try {
-      window.sceneService.actor_created.disconnect(onActorCreated);
+      // 使用新统一命名信号
+      window.sceneService.actor_creation_completed.disconnect(onActorCreated);
     } catch {
     }
     try {
-      window.sceneService.scene_loaded.disconnect(onSceneLoaded);
+      // 使用新统一命名信号
+      window.sceneService.scene_load_completed.disconnect(onSceneLoaded);
     } catch {
     }
   }

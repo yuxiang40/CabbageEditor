@@ -11,7 +11,8 @@ from Backend.frontend_bridge import (
 
 
 class BrowserWidget(QWebEngineView):
-    input_code_signal = Signal(str)
+    # 统一命名信号：代码输入内容发生变化（状态变更）
+    code_input_changed = Signal(str)
 
     def __init__(self, Main_Window, url: QUrl):
         super(BrowserWidget, self).__init__(Main_Window)
@@ -43,10 +44,10 @@ class BrowserWidget(QWebEngineView):
             on_command_to_main=self.handle_command_to_main,
         )
 
-        # 监听 SceneService 的 actor_removed 信号，自动删除关联的 Object Dock
+        # 监听 SceneService 的 actor_removal_completed 信号，自动删除关联的 Object Dock（使用新统一命名信号）
         scene_service = self.Main_Window.shared_services.get("sceneService")
         if scene_service:
-            scene_service.actor_removed.connect(self._on_actor_removed)
+            scene_service.actor_removal_completed.connect(self._on_actor_removed)
 
     def _on_actor_removed(self, data: str):
         """当 Actor 被删除时，自动关闭对应的 Object Dock"""
@@ -86,7 +87,7 @@ class BrowserWidget(QWebEngineView):
                 # 向 Python 侧（Blockly 生成脚本）广播键盘按键信号（如已订阅）
                 if code not in (None, "?"):
                     try:
-                        self.input_code_signal.emit(str(code))
+                        self.code_input_changed.emit(str(code))
                     except Exception:
                         pass
             except Exception:

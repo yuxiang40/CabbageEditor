@@ -44,13 +44,13 @@ const showArchiveDialog = ref(false);
 const archiveName = ref('');
 
 const CloseDock = () => {
-  if (window.pyBridge) {
-    window.pyBridge.remove_dock_widget("SetUp");
+  if (window.appService) {
+    window.appService.remove_dock_widget("SetUp");
   }
 };
 
 // 避免连接/断开 dock_event 时引用未定义
-const HandleDockEvent = (event_type, event_data) => {
+const HandleDockEvent = (routename, json_data) => {
   try {
     // 可按需处理 SetUp 的 dock 事件，这里默认忽略
     return;
@@ -59,7 +59,7 @@ const HandleDockEvent = (event_type, event_data) => {
 };
 
 const Archive = () => {
-  if (window.pyBridge && window.pyBridge.scene_save) {
+  if (window.projectService && window.projectService.scene_save) {
     const SceneData = {
       actors: sceneImages.value.map(scene => ({
         name: scene.name,
@@ -67,7 +67,7 @@ const Archive = () => {
         type: scene.type
       }))
     };
-    window.pyBridge.scene_save(JSON.stringify(SceneData));
+    window.projectService.scene_save(JSON.stringify(SceneData));
   }
   ;
 
@@ -91,29 +91,29 @@ const Archive = () => {
     existingSaves.unshift(NewArchive);
     localStorage.setItem('archives', JSON.stringify(existingSaves));
 
-    window.pyBridge.send_message_to_main("go_home", "");
-    window.pyBridge.remove_dock_widget("Pet");
-    window.pyBridge.remove_dock_widget("AITalkBar");
-    window.pyBridge.remove_dock_widget("Object");
-    window.pyBridge.remove_dock_widget("SceneBar");
-    window.pyBridge.remove_dock_widget("SetUp");
+    window.appService.send_message_to_main("go_home", "");
+    window.appService.remove_dock_widget("Pet");
+    window.appService.remove_dock_widget("AITalkBar");
+    window.appService.remove_dock_widget("Object");
+    window.appService.remove_dock_widget("SceneBar");
+    window.appService.remove_dock_widget("SetUp");
   } catch (error) {
     console.error('存档失败:', error);
   }
 }
 
 const GoWelcome = () => {
-  window.pyBridge.send_message_to_main("go_home", "");
-  window.pyBridge.remove_dock_widget("Pet");
-  window.pyBridge.remove_dock_widget("AITalkBar");
-  window.pyBridge.remove_dock_widget("Object");
-  window.pyBridge.remove_dock_widget("SceneBar");
-  window.pyBridge.remove_dock_widget("SetUp");
+  window.appService.send_message_to_main("go_home", "");
+  window.appService.remove_dock_widget("Pet");
+  window.appService.remove_dock_widget("AITalkBar");
+  window.appService.remove_dock_widget("Object");
+  window.appService.remove_dock_widget("SceneBar");
+  window.appService.remove_dock_widget("SetUp");
 };
 
 const Out = () => {
-  if (window.pyBridge) {
-    window.pyBridge.close_process();
+  if (window.appService) {
+    window.appService.close_process();
   } else {
     console.error("Python SendMessageToDock 未连接！");
   }
@@ -122,15 +122,15 @@ const Out = () => {
 onMounted(() => {
   document.addEventListener('mousemove', onDrag);
   document.addEventListener('mouseup', stopDrag);
-  if (window.pyBridge) {
-    window.pyBridge.dock_event.connect(HandleDockEvent);
+  if (window.appService) {
+    window.appService.dock_message_send_requested.connect(HandleDockEvent);
   }
   ;
 });
 
 onUnmounted(() => {
-  if (window.pyBridge) {
-    window.pyBridge.dock_event.disconnect(HandleDockEvent);
+  if (window.appService) {
+    window.appService.dock_message_send_requested.disconnect(HandleDockEvent);
   }
   ;
 });

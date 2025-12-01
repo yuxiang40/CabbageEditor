@@ -8,8 +8,9 @@ from .scene_bridge import SceneService
 
 
 class ProjectService(QObject):
-    scene_saved = Signal(str)
-    scene_loaded = Signal(str)
+    # 统一命名信号
+    scene_save_completed = Signal(str)
+    scene_load_completed = Signal(str)
 
     def __init__(self, scene_service: SceneService | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -32,7 +33,7 @@ class ProjectService(QObject):
                     "type": actor.get("type"),
                 }
             )
-            self.scene_service.actor_created.emit(message)
+            self.scene_service.actor_creation_completed.emit(message)
         except Exception:
             pass
 
@@ -43,21 +44,22 @@ class ProjectService(QObject):
                 _, file_path = self.file_handler.open_file("选择模型文件", "3D模型文件 (*.obj *.fbx *.dae)")
                 if file_path:
                     payload = self.project_service.import_model(scene_name, file_path)
-                    self.scene_loaded.emit(payload)
+                    self.scene_load_completed.emit(payload)
                     self._emit_actor_created(payload)
             elif file_type == "scene":
                 content, file_path = self.file_handler.open_file("选择场景文件", "场景文件 (*.json)")
                 if file_path and content:
                     payload = self.project_service.import_scene_file(scene_name, content)
-                    self.scene_loaded.emit(payload)
+                    self.scene_load_completed.emit(payload)
             elif file_type == "multimedia":
                 _, file_path = self.file_handler.open_file("选择多媒体文件", "多媒体文件 (*.mp4 *.avi *.mov *.mp3 *.wav)")
                 if file_path:
                     payload = self.project_service.import_model(scene_name, file_path)
-                    self.scene_loaded.emit(payload)
+                    self.scene_load_completed.emit(payload)
                     self._emit_actor_created(payload)
         except Exception as exc:
-            self.scene_loaded.emit(json.dumps({"status": "error", "message": str(exc)}))
+            error_payload = json.dumps({"status": "error", "message": str(exc)})
+            self.scene_load_completed.emit(error_payload)
 
     @Slot(str)
     def scene_save(self, data: str) -> None:
@@ -66,7 +68,8 @@ class ProjectService(QObject):
             content = json.dumps(payload, indent=2)
             save_path = self.file_handler.save_file(content, "保存场景文件", "场景文件 (*.json)")
             status = {"status": "success", "filepath": save_path} if save_path else {"status": "error", "filepath": save_path}
-            self.scene_saved.emit(json.dumps(status))
+            message = json.dumps(status)
+            self.scene_save_completed.emit(message)
         except Exception as exc:
-            self.scene_saved.emit(json.dumps({"status": "error", "message": str(exc)}))
-
+            error_payload = json.dumps({"status": "error", "message": str(exc)})
+            self.scene_save_completed.emit(error_payload)

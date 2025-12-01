@@ -420,7 +420,8 @@ class RouteDockWidget(QDockWidget):
         ai_service = self.services.get("aiService")
         if ai_service is not None:
             try:
-                ai_service.ai_response.connect(self.send_ai_message_to_js)
+                # 使用新统一命名信号
+                ai_service.ai_inference_completed.connect(self.send_ai_message_to_js)
             except Exception:
                 logger.exception("Failed to connect ai_service response")
 
@@ -515,11 +516,11 @@ class RouteDockWidget(QDockWidget):
         logger.info("[Dock清理] 开始清理: %s", self.name)
 
         try:
-            # 断开 aiService 的信号
+            # 断开 aiService 的信号（使用新统一命名信号）
             ai_service = self.services.get("aiService")
             if ai_service is not None:
                 try:
-                    ai_service.ai_response.disconnect(self.send_ai_message_to_js)
+                    ai_service.ai_inference_completed.disconnect(self.send_ai_message_to_js)
                     logger.debug("[Dock清理] 已断开 aiService 信号")
                 except (RuntimeError, TypeError):
                     pass

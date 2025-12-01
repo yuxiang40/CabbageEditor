@@ -9,10 +9,11 @@ from PySide6.QtWidgets import QApplication
 
 
 class AppService(QObject):
-    create_route_requested = Signal(str, str, str, str, object)
-    remove_route_requested = Signal(str)
-    message_to_dock_requested = Signal(str, str)
-    command_to_main_requested = Signal(str, str)
+    # 统一命名信号
+    route_creation_requested = Signal(str, str, str, str, object)
+    route_removal_requested = Signal(str)
+    dock_message_send_requested = Signal(str, str)
+    main_command_execution_requested = Signal(str, str)
 
     @Slot(str, str, str, str, str)
     def add_dock_widget(self, routename: str, routepath: str, position: str = "left", floatposition: str = "None",
@@ -21,25 +22,25 @@ class AppService(QObject):
             size_obj = json.loads(size) if isinstance(size, str) and size else None
         except json.JSONDecodeError:
             size_obj = None
-        self.create_route_requested.emit(routename, routepath, position, floatposition, size_obj)
+        self.route_creation_requested.emit(routename, routepath, position, floatposition, size_obj)
 
     # Provide a convenience alias method name
     add_dock = add_dock_widget
 
     @Slot(str)
     def remove_dock_widget(self, routename: str) -> None:
-        self.remove_route_requested.emit(routename)
+        self.route_removal_requested.emit(routename)
 
     # alias
     remove_dock = remove_dock_widget
 
     @Slot(str, str)
     def send_message_to_dock(self, routename: str, json_data: str) -> None:
-        self.message_to_dock_requested.emit(routename, json_data)
+        self.dock_message_send_requested.emit(routename, json_data)
 
     @Slot(str, str)
     def send_command_to_main(self, command_name: str, command_data: str) -> None:
-        self.command_to_main_requested.emit(command_name, command_data)
+        self.main_command_execution_requested.emit(command_name, command_data)
 
     @Slot()
     def close_process(self) -> None:
@@ -48,7 +49,7 @@ class AppService(QObject):
 
     @Slot(str, str)
     def send_message_to_main(self, command_name: str, command_data: str) -> None:
-        self.command_to_main_requested.emit(command_name, command_data)
+        self.main_command_execution_requested.emit(command_name, command_data)
 
     # alias for clarity
     send_command = send_message_to_main

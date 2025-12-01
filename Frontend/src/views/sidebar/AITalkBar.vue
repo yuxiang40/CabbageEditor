@@ -842,10 +842,8 @@ const closeFloat = async () => {
   await waitWebChannel();
   if (window.appService && typeof window.appService.remove_dock_widget === 'function') {
     window.appService.remove_dock_widget("AITalkBar");
-  } else if (window.pyBridge && typeof window.pyBridge.remove_dock_widget === 'function') {
-    window.pyBridge.remove_dock_widget("AITalkBar");
   } else {
-    console.error("未发现 Dock 控制通道 (appService/pyBridge)");
+    console.error("未发现 Dock 控制通道 (appService)");
   }
 };
 
@@ -857,10 +855,11 @@ const handleResizeUp = () => {
   if (dragState.value.isResizing) stopResize();
 };
 
-const handleDockEvent = (eventType, eventData) => {
-  if (eventType === 'jsonData') {
+const handleDockEvent = (routename, jsonData) => {
+  // 简单过滤：只处理发给 AITalkBar 的消息，或者广播消息
+  if (routename === 'AITalkBar' || !routename) {
     try {
-      const data = JSON.parse(eventData);
+      const data = JSON.parse(jsonData);
       console.error(data['content'])
     } catch (error) {
       console.error('处理Dock事件失败:', error);
@@ -876,17 +875,17 @@ onMounted(async () => {
   document.addEventListener('mouseup', stopDrag);
   document.addEventListener('mousemove', onResize);
   document.addEventListener('mouseup', stopResize);
-  if (window.pyBridge && window.pyBridge.dock_event) {
+  if (window.appService && window.appService.dock_message_send_requested) {
     try {
-      window.pyBridge.dock_event.connect(handleDockEvent);
+      window.appService.dock_message_send_requested.connect(handleDockEvent);
     } catch {
     }
   }
   
-  // 注册流式消息接收器
-  if (window.aiService && window.aiService.ai_response_chunk) {
+  // 注册流式消息接收器（使用新统一命名信号）
+  if (window.aiService && window.aiService.ai_inference_delta) {
     try {
-      window.aiService.ai_response_chunk.connect(window.receiveAIMessageChunk);
+      window.aiService.ai_inference_delta.connect(window.receiveAIMessageChunk);
     } catch (e) {
       console.error('注册流式接收器失败:', e);
     }
@@ -917,17 +916,17 @@ onUnmounted(() => {
   document.removeEventListener('mouseup', stopDrag);
   document.removeEventListener('mousemove', onResize);
   document.removeEventListener('mouseup', stopResize);
-  if (window.pyBridge && window.pyBridge.dock_event) {
+  if (window.appService && window.appService.dock_message_send_requested) {
     try {
-      window.pyBridge.dock_event.disconnect(handleDockEvent);
+      window.appService.dock_message_send_requested.disconnect(handleDockEvent);
     } catch {
     }
   }
   
-  // 断开流式消息接收器
-  if (window.aiService && window.aiService.ai_response_chunk) {
+  // 断开流式消息接收器（使用新统一命名信号）
+  if (window.aiService && window.aiService.ai_inference_delta) {
     try {
-      window.aiService.ai_response_chunk.disconnect(window.receiveAIMessageChunk);
+      window.aiService.ai_inference_delta.disconnect(window.receiveAIMessageChunk);
     } catch (e) {
       console.error('断开流式接收器失败:', e);
     }

@@ -158,9 +158,9 @@ onBeforeUnmount(() => {
 });
 
 const createActor = () => {
-  if (window.pyBridge) {
-    window.pyBridge.create_actor(currentScene.value, `./Resource/Cabbage/armadillo.obj`);
-    window.pyBridge.create_actor(currentScene.value, `./Resource/Cabbage/Ball.obj`);
+  if (window.sceneService) {
+    window.sceneService.create_actor(currentScene.value, `./Resource/Cabbage/armadillo.obj`);
+    window.sceneService.create_actor(currentScene.value, `./Resource/Cabbage/Ball.obj`);
   } else {
     console.error("Python SendMessageToDock 未连接！");
   }
@@ -189,8 +189,8 @@ const handleActorMove = (direction, deltaTime = 16) => {
       break;
     case 'rotateRight':
       // 新增右旋转逻辑
-      if (window.pyBridge) {
-        window.pyBridge.actor_operation(JSON.stringify({
+      if (window.sceneService) {
+        window.sceneService.actor_operation(JSON.stringify({
           Operation: "Rotate",
           sceneName: "mainscene",
           x: 0,
@@ -202,8 +202,8 @@ const handleActorMove = (direction, deltaTime = 16) => {
       return;
     case 'rotateLeft':
       // 新增左旋转逻辑
-      if (window.pyBridge) {
-        window.pyBridge.actor_operation(JSON.stringify({
+      if (window.sceneService) {
+        window.sceneService.actor_operation(JSON.stringify({
           Operation: "Rotate",
           sceneName: "mainscene",
           x: 0,
@@ -227,8 +227,8 @@ const handleActorMove = (direction, deltaTime = 16) => {
     }
   }
 
-  if (window.pyBridge) {
-    window.pyBridge.actor_operation(JSON.stringify({
+  if (window.sceneService) {
+    window.sceneService.actor_operation(JSON.stringify({
       Operation: "Move",
       sceneName: "mainscene",
       x: x,
@@ -284,14 +284,14 @@ const handleVersionSelect = (version) => {
 // 控制设置窗口显示
 const openSetup = (index) => {
   const size = {width: 600, height: 320};
-  if (window.pyBridge) {
-    window.pyBridge.add_dock_widget("SetUp", "/SetUp", "float", "center", JSON.stringify(size));
+  if (window.appService) {
+    window.appService.add_dock_widget("SetUp", "/SetUp", "float", "center", JSON.stringify(size));
   }
 };
 
 const Out = () => {
-  if (window.pyBridge) {
-    window.pyBridge.close_process();
+  if (window.appService) {
+    window.appService.close_process();
   } else {
     console.error("Python SendMessageToDock 未连接！");
   }
@@ -319,10 +319,10 @@ const loadSave = (save) => {
     const archives = JSON.parse(localStorage.getItem('archives') || '[]');
     const target = archives.find(a => a.id === save.id);
 
-    if (target && window.pyBridge) {
+    if (target && window.sceneService) {
       // 加载存档
       target.sceneData.forEach(actor => {
-        window.pyBridge.create_actor(currentScene.value, actor.path);
+        window.sceneService.create_actor(currentScene.value, actor.path);
       });
 
       router.push('/MainPage');

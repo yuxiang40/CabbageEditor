@@ -6,10 +6,11 @@ from Backend.utils import SceneApplicationService, get_scene_service
 
 
 class SceneService(QObject):
-    scene_error = Signal(str)
-    actor_created = Signal(str)
-    scene_loaded = Signal(str)
-    actor_removed = Signal(str)  # 新增信号：通知 Actor 已删除
+    # 统一命名信号
+    scene_operation_failed = Signal(str)
+    actor_creation_completed = Signal(str)
+    scene_load_completed = Signal(str)
+    actor_removal_completed = Signal(str)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -19,9 +20,11 @@ class SceneService(QObject):
     def create_actor(self, scene_name: str, obj_path: str) -> None:
         try:
             payload = self.scene_service.add_actor(scene_name, obj_path)
-            self.actor_created.emit(json.dumps(payload))
+            message = json.dumps(payload)
+            self.actor_creation_completed.emit(message)
         except Exception as exc:
-            self.scene_error.emit(json.dumps({"type": "error", "message": str(exc)}))
+            error_payload = json.dumps({"type": "error", "message": str(exc)})
+            self.scene_operation_failed.emit(error_payload)
 
     @Slot(str)
     def create_scene(self, data: str) -> None:
@@ -31,16 +34,18 @@ class SceneService(QObject):
                 raise ValueError("sceneName is required")
             self.scene_service.create_scene(scene_name)
         except Exception as exc:
-            self.scene_error.emit(json.dumps({"type": "error", "message": str(exc)}))
+            error_payload = json.dumps({"type": "error", "message": str(exc)})
+            self.scene_operation_failed.emit(error_payload)
 
     @Slot(str, str)
     def remove_actor(self, scene_name: str, actor_name: str) -> None:
         try:
             self.scene_service.remove_actor(scene_name, actor_name)
-            # 发出信号，让 BrowserWidget 处理 Dock 删除
-            self.actor_removed.emit(json.dumps({"scene": scene_name, "actor": actor_name}))
+            payload = json.dumps({"scene": scene_name, "actor": actor_name})
+            self.actor_removal_completed.emit(payload)
         except Exception as exc:
-            self.scene_error.emit(json.dumps({"type": "error", "message": str(exc)}))
+            error_payload = json.dumps({"type": "error", "message": str(exc)})
+            self.scene_operation_failed.emit(error_payload)
 
     @Slot(str)
     def actor_operation(self, data: str) -> None:
@@ -56,9 +61,11 @@ class SceneService(QObject):
                     float(actor_data.get("z", 0.0)),
                 ],
             )
-            self.scene_loaded.emit(json.dumps({"type": "actor_operation", "data": payload}))
+            message = json.dumps({"type": "actor_operation", "data": payload})
+            self.scene_load_completed.emit(message)
         except Exception as exc:
-            self.scene_error.emit(json.dumps({"type": "error", "message": str(exc)}))
+            error_payload = json.dumps({"type": "error", "message": str(exc)})
+            self.scene_operation_failed.emit(error_payload)
 
     @Slot(str)
     def camera_move(self, data: str) -> None:
@@ -72,7 +79,8 @@ class SceneService(QObject):
                 fov=float(move_data.get("fov", 45.0)),
             )
         except Exception as exc:
-            self.scene_error.emit(json.dumps({"type": "error", "message": str(exc)}))
+            error_payload = json.dumps({"type": "error", "message": str(exc)})
+            self.scene_operation_failed.emit(error_payload)
 
     @Slot(str)
     def sun_direction(self, data: str) -> None:
@@ -87,4 +95,5 @@ class SceneService(QObject):
                 ],
             )
         except Exception as exc:
-            self.scene_error.emit(json.dumps({"type": "error", "message": str(exc)}))
+            error_payload = json.dumps({"type": "error", "message": str(exc)})
+            self.scene_operation_failed.emit(error_payload)

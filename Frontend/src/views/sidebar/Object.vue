@@ -362,8 +362,8 @@ const initBlockly = () => {
         await waitWebChannel();
         if (window.scriptingService && typeof window.scriptingService.execute_python_code === 'function') {
           window.scriptingService.execute_python_code(code, 0);
-        } else if (window.pyBridge && typeof window.pyBridge.execute_python_code === 'function') {
-          window.pyBridge.execute_python_code(code, 0);
+        } else if (window.scriptingService && typeof window.scriptingService.execute_python_code === 'function') {
+          window.scriptingService.execute_python_code(code, 0);
         } else {
           console.error('未发现脚本执行通道 (scriptingService/pyBridge)');
         }

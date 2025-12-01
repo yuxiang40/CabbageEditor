@@ -9,7 +9,8 @@ logger = logging.getLogger(__name__)
 
 
 class ScriptingService(QObject):
-    script_error = Signal(str)
+    # 统一命名信号
+    script_execution_failed = Signal(str)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -65,6 +66,7 @@ class ScriptingService(QObject):
                 "message": str(e),
             }
             try:
-                self.script_error.emit(json.dumps(error_response))
+                payload = json.dumps(error_response)
+                self.script_execution_failed.emit(payload)
             except Exception:
                 pass

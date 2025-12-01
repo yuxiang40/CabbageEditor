@@ -89,24 +89,24 @@ def setup_webchannel_for_view(
             except Exception as e:
                 logger.error(f"绑定 {name} 失败: {e}")
 
-        # 使用 safe_reconnect
+        # 使用 safe_reconnect（新统一命名信号）
         safe_reconnect(
-            app_service.create_route_requested, on_create_route, "create_route"
+            app_service.route_creation_requested, on_create_route, "route_creation"
         )
         safe_reconnect(
-            app_service.remove_route_requested, on_remove_route, "remove_route"
+            app_service.route_removal_requested, on_remove_route, "route_removal"
         )
         safe_reconnect(
-            app_service.command_to_main_requested, on_command_to_main, "command_to_main"
+            app_service.main_command_execution_requested, on_command_to_main, "main_command_execution"
         )
 
         # 特殊处理 message_to_dock
         # 如果调用者传了 lambda，这里依然会 warning，但至少能跑
         if on_message_to_dock:
             safe_reconnect(
-                app_service.message_to_dock_requested,
+                app_service.dock_message_send_requested,
                 on_message_to_dock,
-                "message_to_dock",
+                "dock_message_send",
             )
 
     view.page().setWebChannel(channel)
