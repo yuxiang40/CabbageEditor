@@ -11,7 +11,11 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Dict, Mapping, Optional
 
-from .ai_settings import AI_SETTINGS, DEFAULT_SYSTEM_PROMPT
+try:
+    from .ai_settings import AI_SETTINGS, DEFAULT_SYSTEM_PROMPT
+except ImportError:
+    AI_SETTINGS = {}
+    DEFAULT_SYSTEM_PROMPT = ""
 
 _AI_CACHE: Optional["AIConfig"] = None
 _AI_CONFIG_LOCK = threading.Lock()
