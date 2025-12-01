@@ -209,7 +209,9 @@ import {ref, onMounted, onUnmounted, computed, nextTick} from 'vue';
 import {useDragResize} from '@/components/ui/DragTitleBar.js';
 import DockTitleBar from '@/components/ui/DockTitleBar.vue';
 import { appService, aiService, Bridge } from '@/utils/bridge.js';
+import { useErrorHandler } from '@/composables/useErrorHandler.js';
 
+const { error: logError, warn: logWarn } = useErrorHandler('AITalkBar');
 const {dragState, startResize, stopDrag, onDrag, stopResize, onResize} = useDragResize();
 
 const messages = ref([
@@ -327,7 +329,7 @@ async function onImageChange(e) {
   }
 
   if (!currentImageType.value) {
-    console.error('图片类型未指定');
+    logWarn('图片类型未指定');
     e.target.value = '';
     return;
   }
@@ -345,7 +347,7 @@ async function onImageChange(e) {
     
     imageError.value = '';
   } catch (err) {
-    console.error('读取图片失败', err);
+    logError('读取图片失败', err);
     imageError.value = err?.message || '读取图片失败，请重试。';
     if (currentImageType.value) {
       pendingImages.value[currentImageType.value] = null;
@@ -403,7 +405,7 @@ const SendMessageToAI = async (query, extra = {}) => {
       await aiService.sendMessageToAI(payload);
     }
   } catch (error) {
-    console.error("发送消息失败:", error);
+    logError('发送消息失败', error);
     throw error;
   }
 };
@@ -501,7 +503,7 @@ const sendMessage = async () => {
       currentStreamingMessage.value = null;
     }
   } catch (error) {
-    console.error('发送消息失败:', error);
+    logError('发送消息失败', error);
     messages.value[messageIndex].status = 'failed';
     messages.value[messageIndex].error = error.message || '发送失败';
     
@@ -551,7 +553,7 @@ const convertFileUrlToDataUrl = async (fileUrl) => {
     const dataUrl = await appService.readLocalFileAsBase64(fileUrl);
     return dataUrl || fileUrl; // 如果转换失败，返回原URL
   } catch (error) {
-    console.error('转换文件URL失败:', error);
+    logError('转换文件URL失败', error);
     return fileUrl;
   }
 };
@@ -587,7 +589,7 @@ window.receiveAIMessageChunk = async (data) => {
     }
 
     if (message.error_code !== 0) {
-      console.error('AI处理错误:', message.status_info);
+      logError('AI处理错误', message.status_info);
       const lastUserMessage = messages.value.slice().reverse().find(m => m.sender === 'User');
       if (lastUserMessage) {
         lastUserMessage.status = 'failed';
@@ -677,7 +679,7 @@ window.receiveAIMessageChunk = async (data) => {
       }
     });
   } catch (e) {
-    console.error('处理AI流式消息失败:', e);
+    logError('处理AI流式消息失败', e);
     if (currentStreamingMessage.value !== null) {
       messages.value[currentStreamingMessage.value].status = 'failed';
     }
@@ -707,7 +709,7 @@ window.receiveAIMessage = async (data) => {
     }
 
     if (message.error_code !== 0) {
-      console.error('AI处理错误:', message.status_info);
+      logError('AI处理错误', message.status_info);
       // 将用户消息标记为失败
       if (lastUserMessage) {
         lastUserMessage.status = 'failed';
@@ -795,7 +797,7 @@ window.receiveAIMessage = async (data) => {
       }
     });
   } catch (e) {
-    console.error('处理AI消息失败:', e);
+    logError('处理AI消息失败', e);
     messages.value.push({
       sender: "系统",
       text: `无法处理AI响应: ${typeof data === 'string' ? data : JSON.stringify(data)}`,
@@ -809,7 +811,7 @@ const closeFloat = async () => {
   try {
     await appService.removeDockWidget("AITalkBar");
   } catch (e) {
-    console.error("Failed to close AITalkBar:", e);
+    logError('关闭 AITalkBar 失败', e);
   }
 };
 
@@ -826,9 +828,12 @@ const handleDockEvent = (routename, jsonData) => {
   if (routename === 'AITalkBar' || !routename) {
     try {
       const data = JSON.parse(jsonData);
-      console.error(data['content'])
+      // 处理 dock 事件数据
+      if (data['content']) {
+        logWarn('Dock事件内容: ' + data['content']);
+      }
     } catch (error) {
-      console.error('处理Dock事件失败:', error);
+      logError('处理Dock事件失败', error);
     }
   }
 }
@@ -853,7 +858,7 @@ onMounted(async () => {
     try {
       window.aiService.ai_inference_delta.connect(window.receiveAIMessageChunk);
     } catch (e) {
-      console.error('注册流式接收器失败:', e);
+      logError('注册流式接收器失败', e);
     }
   }
   
@@ -894,7 +899,7 @@ onUnmounted(() => {
     try {
       window.aiService.ai_inference_delta.disconnect(window.receiveAIMessageChunk);
     } catch (e) {
-      console.error('断开流式接收器失败:', e);
+      logError('断开流式接收器失败', e);
     }
   }
   

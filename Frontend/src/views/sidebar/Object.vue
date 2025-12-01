@@ -285,7 +285,7 @@ const loadWorkspaceFromFile = async () => {
     workspace.value.clear();
 
     Blockly.serialization.workspaces.load(workspaceData, workspace.value);
-    console.log('工作区已从文件载入');
+    // 工作区已从文件载入
     return true;
   } catch (e) {
     if (e.name !== 'AbortError') {
@@ -316,9 +316,7 @@ const initBlockly = () => {
       callback: async () => {
         const workspaceData = Blockly.serialization.workspaces.save(workspace.value);
         const success = await saveWorkspaceToFile(workspaceData);
-        if (success) {
-          console.log('工作区已保存到文件');
-        }
+        // 保存完成，success 标识是否成功
       },
       scopeType: Blockly.ContextMenuRegistry.ScopeType.WORKSPACE,
       id: 'saveWorkspace',
@@ -341,11 +339,10 @@ const initBlockly = () => {
       },
       callback: async () => {
         const code = pythonGenerator.workspaceToCode(workspace.value);
-        console.log(code);
         try {
           await scriptingService.executePythonCode(code, 0);
         } catch (e) {
-          console.error('脚本执行失败:', e);
+          logError('脚本执行失败', e);
         }
       },
       scopeType: Blockly.ContextMenuRegistry.ScopeType.WORKSPACE,
@@ -376,17 +373,17 @@ const initBlockly = () => {
           }
         }
       } catch (err) {
-        console.error('Blockly 事件监听异常:', err);
+        logError('Blockly 事件监听异常', err);
       }
     });
   } catch (err) {
-    console.error('Object.vue mounted 初始化异常:', err);
+    logError('initBlockly 初始化异常', err);
   }
 };
 
 const setupBlockListener = () => {
   if (!workspace.value) {
-    console.error('setupBlockListener: workspace 未初始化');
+    logWarn('setupBlockListener: workspace 未初始化');
     return;
   }
   workspace.value.addChangeListener((event) => {
@@ -402,14 +399,14 @@ const setupBlockListener = () => {
         }
       }
     } catch (err) {
-      console.error('Blockly 事件监听异常:', err);
+      logError('Blockly 事件监听异常', err);
     }
   });
 };
 
 const handleBlockCreate = (event) => {
   if (!workspace.value) {
-    console.error('handleBlockCreate: workspace 未初始化');
+    logWarn('handleBlockCreate: workspace 未初始化');
     return;
   }
   const block = workspace.value.getBlockById(event.blockId);
@@ -439,7 +436,7 @@ const UpdatePosition = async () => {
       actorName: actorname.value
     }));
   } catch (e) {
-    console.error("Failed to update position:", e);
+    logError('更新位置失败', e);
   }
 }
 
@@ -454,7 +451,7 @@ const UpdateRotation = async () => {
       actorName: actorname.value
     }));
   } catch (e) {
-    console.error("Failed to update rotation:", e);
+    logError('更新旋转失败', e);
   }
 }
 
@@ -469,7 +466,7 @@ const UpdateScale = async () => {
       actorName: actorname.value
     }));
   } catch (e) {
-    console.error("Failed to update scale:", e);
+    logError('更新缩放失败', e);
   }
 }
 
@@ -477,7 +474,7 @@ const CloseFloat = async () => {
   try {
     await appService.removeDockWidget(routename.value);
   } catch (e) {
-    console.error("Failed to close dock:", e);
+    logError('关闭 Dock 失败', e);
   }
 };
 
@@ -504,7 +501,7 @@ const resizeBlockly = () => {
       Blockly.svgResize(workspace.value);
     }
   } catch (e) {
-    console.error('resizeBlockly 失败:', e);
+    logError('resizeBlockly 失败', e);
   }
 };
 
@@ -543,7 +540,7 @@ onMounted(() => {
       nextTick(() => resizeBlockly());
     }
   } catch (err) {
-    console.error('Object.vue mounted 初始化异常:', err);
+    logError('mounted 初始化异常', err);
   }
 });
 
