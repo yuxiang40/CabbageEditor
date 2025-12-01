@@ -69,3 +69,4 @@ Backend_backup/
 Backend_legacy/
 autosave/
 Backend/artificial_intelligence/config/ai_settings.py
+InnerAgentWorkflow/
