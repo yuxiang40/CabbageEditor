@@ -13,17 +13,47 @@ import requests
 logger = logging.getLogger(__name__)
 
 
+def _get_network_defaults():
+    """获取网络配置默认值"""
+    try:
+        from Backend.artificial_intelligence.config.ai_config import get_ai_config
+
+        config = get_ai_config()
+        return {
+            "timeout": config.network.download_timeout,
+            "chunk_size": config.network.download_chunk_size,
+            "retries": config.network.download_retries,
+            "backoff_factor": config.network.download_backoff_factor,
+        }
+    except Exception:
+        # 回退到硬编码默认值以保证向后兼容
+        return {
+            "timeout": 300,
+            "chunk_size": 8192,
+            "retries": 2,
+            "backoff_factor": 0.5,
+        }
+
+
 def download_file(
     url: str,
     destination: Path,
-    timeout: int = 300,
-    chunk_size: int = 8192,
-    retries: int = 2,
-    backoff_factor: float = 0.5,
+    timeout: int = None,
+    chunk_size: int = None,
+    retries: int = None,
+    backoff_factor: float = None,
 ) -> tuple[bool, dict]:
     """
     下载文件到指定路径（同步版）
     """
+    defaults = _get_network_defaults()
+    timeout = timeout if timeout is not None else defaults["timeout"]
+    chunk_size = chunk_size if chunk_size is not None else defaults["chunk_size"]
+    retries = retries if retries is not None else defaults["retries"]
+    backoff_factor = (
+        backoff_factor if backoff_factor is not None else defaults["backoff_factor"]
+    )
+
     attempt = 0
     last_exc = None
     while attempt <= retries:
@@ -59,14 +89,22 @@ def download_file(
 async def download_file_async(
     url: str,
     destination: Path,
-    timeout: int = 300,
-    chunk_size: int = 8192,
-    retries: int = 2,
-    backoff_factor: float = 0.5,
+    timeout: int = None,
+    chunk_size: int = None,
+    retries: int = None,
+    backoff_factor: float = None,
 ) -> tuple[bool, dict]:
     """
     下载文件到指定路径（异步版）
     """
+    defaults = _get_network_defaults()
+    timeout = timeout if timeout is not None else defaults["timeout"]
+    chunk_size = chunk_size if chunk_size is not None else defaults["chunk_size"]
+    retries = retries if retries is not None else defaults["retries"]
+    backoff_factor = (
+        backoff_factor if backoff_factor is not None else defaults["backoff_factor"]
+    )
+
     attempt = 0
     last_exc = None
     while attempt <= retries:

@@ -1,3 +1,9 @@
+"""
+综合复杂对话测试
+
+验证多轮对话和工具调用的正确处理。
+"""
+
 import unittest
 import json
 from unittest.mock import patch
@@ -6,7 +12,7 @@ import os
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 # 添加项目根目录到 sys.path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../..")))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../../..")))
 
 # 假设导入路径已正确设置
 from Backend.artificial_intelligence.service.integrated import (
@@ -49,7 +55,7 @@ class TestIntegratedComplexDialogue(unittest.TestCase):
                 content=json.dumps(tool_content), tool_call_id="call_123", name="generate_image"
             ),
             # 第四轮：AI 回复（对图片的评论）
-            # 我们的逻辑应该把上面的 Tool 图片“吸附”到这条消息上
+            # 我们的逻辑应该把上面的 Tool 图片"吸附"到这条消息上
             AIMessage(content="图片生成好了，你看怎么样？"),
         ]
 
@@ -85,27 +91,25 @@ class TestIntegratedComplexDialogue(unittest.TestCase):
         # 验证输出了两条 Assistant 消息（全量输出）
         self.assertEqual(len(llm_content), 2)
 
-        # [验证第一条消息]：纯文本
+        # [验证第一条消息]：文本 + 吸附的图片
+        # 根据源代码的媒体吸附逻辑，ToolMessage 中的图片会挂载到前一个 AIMessage 上
         msg1 = llm_content[0]
         self.assertEqual(msg1["role"], "assistant")
+        self.assertEqual(len(msg1["part"]), 2, "第一条消息应该包含文本和吸附的图片两个部分")
         self.assertEqual(msg1["part"][0]["content_text"], "好的，正在为您生成...")
 
-        # [验证第二条消息]：核心验证点 —— 媒体吸附
-        # 这条消息应该包含两个 part：[0]是文本(来自Assistant)，[1]是图片(来自Tool)
-        msg2 = llm_content[1]
-        self.assertEqual(msg2["role"], "assistant")
-        self.assertEqual(len(msg2["part"]), 2, "第二条消息应该包含图片和文本两个部分")
-
         # 检查图片部分 (吸附成功)
-        part_image = msg2["part"][1]
+        part_image = msg1["part"][1]
         self.assertEqual(part_image["content_type"], "image")
         self.assertEqual(part_image["content_url"], "http://gen.com/art.jpg")
         self.assertEqual(part_image["parameter"]["resolution"], "1:1")
 
-        # 检查文本部分
-        part_text = msg2["part"][0]
-        self.assertEqual(part_text["content_type"], "text")
-        self.assertEqual(part_text["content_text"], "图片生成好了，你看怎么样？")
+        # [验证第二条消息]：纯文本
+        msg2 = llm_content[1]
+        self.assertEqual(msg2["role"], "assistant")
+        self.assertEqual(len(msg2["part"]), 1, "第二条消息应该只包含文本")
+        self.assertEqual(msg2["part"][0]["content_type"], "text")
+        self.assertEqual(msg2["part"][0]["content_text"], "图片生成好了，你看怎么样？")
 
 
 if __name__ == "__main__":

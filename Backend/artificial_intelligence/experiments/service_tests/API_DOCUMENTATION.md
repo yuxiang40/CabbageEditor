@@ -21,8 +21,7 @@
 {
     "prompt": "图像生成提示词",              # 必需
     "session_id": "session_xxx",            # 可选，用于会话管理
-    "product_url": "data:image/...",        # 可选，产品图片（base64或URL）
-    "scene_url": "data:image/..."           # 可选，场景图片（base64或URL）
+    "image_urls": ["url1", "url2"]          # 可选，输入图片URL列表（支持base64或URL）
 }
 ```
 

@@ -97,25 +97,33 @@ def build_part(
     return part
 
 
-def resolve_parts(parts: List[Dict[str, Any]], timeout: float = 600.0) -> List[Dict[str, Any]]:
+def resolve_parts(
+    parts: List[Dict[str, Any]],
+    timeout: float = 600.0,
+    encode_to_base64: bool | None = None,
+) -> List[Dict[str, Any]]:
     """
     解析 parts 中的 fileid:// URL，填充真实 content_url
 
     参数:
     - parts: part 列表
     - timeout: 解析超时时间（秒）
+    - encode_to_base64: 是否将本地文件 URL 转换为 base64 编码
+      - True: 强制转换本地文件为 base64
+      - False: 不转换，保持原 URL
+      - None: 使用全局配置 (默认)
 
     返回:
     - 解析后的 parts（多文件场景会展开为多个 part）
 
     解析逻辑:
     - 识别 content_url 以 fileid:// 开头的 part
-    - 调用 file_registry.resolve() 获取真实 URL
+    - 调用 media_registry.resolve() 获取真实 URL
     - 如果返回值包含 extra_file_ids，递归解析所有附加文件
     """
-    from Backend.artificial_intelligence.service.file_registry import get_file_registry
+    from Backend.artificial_intelligence.service.media_registry import get_media_registry
 
-    registry = get_file_registry()
+    registry = get_media_registry()
     resolved_parts = []
 
     for part in parts:
@@ -131,7 +139,7 @@ def resolve_parts(parts: List[Dict[str, Any]], timeout: float = 600.0) -> List[D
         file_id = content_url[len(FILEID_SCHEME):]
 
         try:
-            result = registry.resolve(file_id, timeout=timeout)
+            result = registry.resolve(file_id, timeout=timeout, encode_to_base64=encode_to_base64)
             logger.debug(f"解析 file_id {file_id} -> {result}")
 
             # 处理多文件返回格式：{"url": "...", "extra_file_ids": [{"file_id": "...", ...}, ...]}
@@ -171,7 +179,7 @@ def resolve_parts(parts: List[Dict[str, Any]], timeout: float = 600.0) -> List[D
                             extra_part["parameter"][key] = extra_info[key]
 
                     # 递归解析此附加 part
-                    resolved_extra = resolve_parts([extra_part], timeout=timeout)
+                    resolved_extra = resolve_parts([extra_part], timeout=timeout, encode_to_base64=encode_to_base64)
                     resolved_parts.extend(resolved_extra)
 
             elif isinstance(result, str):
@@ -212,18 +220,19 @@ class ToolResult:
         self.status_info = status_info
         self._resolved = False
 
-    def resolve(self, timeout: float = 600.0) -> "ToolResult":
+    def resolve(self, timeout: float = 600.0, encode_to_base64: bool | None = None) -> "ToolResult":
         """
         解析所有 parts 中的 file_id，填充 content_url
 
         参数:
         - timeout: 解析超时时间（秒）
+        - encode_to_base64: 是否将本地文件 URL 转换为 base64 编码（None 表示使用全局配置）
 
         返回:
         - self（支持链式调用）
         """
         if not self._resolved:
-            self.parts = resolve_parts(self.parts, timeout=timeout)
+            self.parts = resolve_parts(self.parts, timeout=timeout, encode_to_base64=encode_to_base64)
             self._resolved = True
         return self
 
@@ -232,7 +241,8 @@ class ToolResult:
         interface_type: str | None = None,
         session_id: str | None = None,
         role: str = "tools",
-        auto_resolve: bool = True,
+        auto_resolve: bool = False,
+        encode_to_base64: bool | None = None,
     ) -> Dict[str, Any]:
         """
         转换为字典对象（不进行 JSON 序列化）。
@@ -242,11 +252,12 @@ class ToolResult:
         - interface_type: 接口类型
         - session_id: 会话 ID
         - role: 角色
-        - auto_resolve: 是否自动解析 file_id（默认 True）
+        - auto_resolve: 是否自动解析 file_id（默认 False，仅在返回用户时设为 True）
+        - encode_to_base64: 是否将本地文件 URL 转换为 base64 编码（None 表示使用全局配置）
         """
         # 自动解析 file_id
         if auto_resolve and not self._resolved:
-            self.resolve()
+            self.resolve(encode_to_base64=encode_to_base64)
 
         # 1. 确定 interface_type
         # 优先使用 Context (Agent 强制覆盖)，其次是参数 (工具默认)，最后报错
@@ -282,7 +293,8 @@ class ToolResult:
         interface_type: str | None = None,
         session_id: str | None = None,
         role: str = "tools",
-        auto_resolve: bool = True,
+        auto_resolve: bool = False,
+        encode_to_base64: bool | None = None,
     ) -> str:
         """
         转换为最终 envelope JSON 字符串。
@@ -292,13 +304,15 @@ class ToolResult:
         - interface_type: 接口类型
         - session_id: 会话 ID
         - role: 角色
-        - auto_resolve: 是否自动解析 file_id（默认 True）
+        - auto_resolve: 是否自动解析 file_id（默认 False，仅在返回用户时设为 True）
+        - encode_to_base64: 是否将本地文件 URL 转换为 base64 编码（None 表示使用全局配置）
         """
         data = self.to_dict(
             interface_type=interface_type,
             session_id=session_id,
             role=role,
             auto_resolve=auto_resolve,
+            encode_to_base64=encode_to_base64,
         )
         return json.dumps(data, ensure_ascii=False)
 

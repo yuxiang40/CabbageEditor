@@ -115,11 +115,112 @@ def extract_assistant_messages(messages: List[Any]) -> List[AIMessage]:
     return result
 
 
+def extract_tool_media_parts(messages: List[Any]) -> List[Dict[str, Any]]:
+    """
+    从 Agent 返回的 messages 中提取工具产生的媒体 part
+
+    遍历所有 ToolMessage，解析其 content（JSON 格式），
+    提取 llm_content[].part[] 中 content_type 为 image/video/audio 的 part。
+
+    Args:
+        messages: Agent 返回的消息列表
+
+    Returns:
+        媒体 part 列表
+    """
+    media_parts: List[Dict[str, Any]] = []
+
+    for msg in messages:
+        # 只处理 ToolMessage
+        if not isinstance(msg, ToolMessage):
+            continue
+
+        content = msg.content
+        if not isinstance(content, str):
+            continue
+
+        try:
+            envelope = json.loads(content)
+        except (json.JSONDecodeError, TypeError):
+            continue
+
+        # 解析 llm_content
+        llm_content = envelope.get("llm_content", [])
+        if not isinstance(llm_content, list):
+            continue
+
+        for content_block in llm_content:
+            parts = content_block.get("part", [])
+            if not isinstance(parts, list):
+                continue
+
+            for part in parts:
+                content_type = part.get("content_type")
+                if content_type in ("image", "video", "audio"):
+                    media_parts.append(part)
+
+    return media_parts
+
+
+def build_media_history_tool_message(
+    parts: List[Dict[str, Any]],
+    session_id: str,
+) -> ToolMessage:
+    """
+    将媒体历史记录构造为汇总 ToolMessage
+
+    Args:
+        parts: 媒体 part 列表
+        session_id: 会话 ID
+
+    Returns:
+        包含所有媒体资源的 ToolMessage
+    """
+    call_id = f"call_media_history_{uuid.uuid4().hex[:8]}"
+
+    # 按类型分组统计
+    type_counts: Dict[str, int] = {}
+    for part in parts:
+        ct = part.get("content_type", "unknown")
+        type_counts[ct] = type_counts.get(ct, 0) + 1
+
+    summary = ", ".join([f"{count}个{t}" for t, count in type_counts.items()])
+
+    envelope = {
+        "session_id": session_id,
+        "error_code": 0,
+        "status_info": "success",
+        "llm_content": [
+            {
+                "role": "tool",
+                "interface_type": "media_history",
+                "sent_time_stamp": int(time.time()),
+                "part": parts,
+            }
+        ],
+        "metadata": {
+            "source": "media_history",
+            "summary": f"历史媒体资源汇总: {summary}",
+            "total_count": len(parts),
+        },
+    }
+
+    json_content = json.dumps(envelope, ensure_ascii=False)
+
+    return ToolMessage(
+        content=json_content,
+        tool_call_id=call_id,
+        name="media_history_tool",
+    )
+
+
 __all__ = [
     "extract_session_id",
     "extract_user_parts",
     "wrap_part_as_tool_message",
     "extract_assistant_messages",
+    "extract_tool_media_parts",
+    "build_media_history_tool_message",
     "file_url_to_data_uri",
     "USE_ARTIFICIAL_TOOL_FOR_MEDIA",
 ]

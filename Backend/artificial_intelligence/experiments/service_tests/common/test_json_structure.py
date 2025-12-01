@@ -1,3 +1,9 @@
+"""
+JSON 结构测试
+
+验证各服务响应的三层 JSON 结构。
+"""
+
 import unittest
 import json
 from unittest.mock import MagicMock, patch
@@ -6,7 +12,7 @@ import os
 from langchain_core.messages import AIMessage
 
 # 添加项目根目录到 sys.path，以便导入模块
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../..")))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../../..")))
 
 from Backend.artificial_intelligence.service.text import handle_text_generation
 from Backend.artificial_intelligence.service.image import handle_image_generation

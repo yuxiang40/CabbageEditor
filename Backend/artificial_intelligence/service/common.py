@@ -76,6 +76,64 @@ def session_context(session_id: Optional[str] = None):
         reset_current_session(token)
 
 
+def has_session_cache(session_id: str) -> bool:
+    """检查会话ID是否在AI模块中有缓存。
+
+    Args:
+        session_id: 会话ID
+
+    Returns:
+        bool: 如果会话存在且有历史记录，返回 True；否则返回 False
+
+    Example:
+        >>> if has_session_cache("user-123"):
+        >>>     print("会话存在，可以加载历史上下文")
+    """
+    from Backend.artificial_intelligence.agent.conversation_store import (
+        get_conversation_store,
+    )
+
+    return get_conversation_store().exists(session_id)
+
+
+def get_session_cache_info(session_id: str) -> Dict[str, Any]:
+    """获取会话缓存的详细信息。
+
+    Args:
+        session_id: 会话ID
+
+    Returns:
+        Dict[str, Any]: 包含以下字段:
+            - exists (bool): 会话是否存在
+            - message_count (int): 消息数量
+            - has_messages (bool): 是否有消息记录
+
+    Example:
+        >>> info = get_session_cache_info("user-123")
+        >>> if info["has_messages"]:
+        >>>     print(f"会话有 {info['message_count']} 条消息")
+    """
+    from Backend.artificial_intelligence.agent.conversation_store import (
+        get_conversation_store,
+    )
+
+    store = get_conversation_store()
+
+    if not store.exists(session_id):
+        return {
+            "exists": False,
+            "message_count": 0,
+            "has_messages": False,
+        }
+
+    history = store.snapshot(session_id)
+    return {
+        "exists": True,
+        "message_count": len(history),
+        "has_messages": len(history) > 0,
+    }
+
+
 def pick_tool(tools: List[Any], names: Iterable[str]) -> Any:
     """按候选名称顺序选择工具。"""
     for name in names:
@@ -136,10 +194,26 @@ def build_success_response(
     顶层: session_id, error_code(0), status_info("ok"), llm_content(list), metadata(dict)
     第二层: role, interface_type, sent_time_stamp(int), part(list)
     第三层: part 元素包含 content_type / content_text|content_url / 可选 parameter(dict)
+
+    注意：
+    - 当提供 parts 参数时，会自动解析 fileid:// URL（用于独立接口）
+    - 当提供 llm_content 参数时，假定已经解析过，不再重复解析（用于流式输出）
     """
     if llm_content is None:
         if parts is None:
             parts = []
+
+        # 自动解析 parts 中的 fileid:// URL（独立接口需要返回真实 URL 给用户）
+        from Backend.artificial_intelligence.tools.response_adapter import resolve_parts
+
+        try:
+            parts = resolve_parts(parts, timeout=600.0)
+        except Exception as e:
+            # 解析失败时记录错误但不中断流程，保留 fileid:// 格式
+            import logging
+
+            logging.getLogger(__name__).warning(f"解析 parts 中的 file_id 失败: {e}")
+
         llm_content = [
             {
                 "role": role,
@@ -206,6 +280,8 @@ __all__ = [
     "ensure_dict",
     "require_fields",
     "session_context",
+    "has_session_cache",
+    "get_session_cache_info",
     "pick_tool",
     "extract_parameter",
     "parse_tool_response",

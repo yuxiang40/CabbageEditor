@@ -1,14 +1,19 @@
+"""
+附件功能测试
+
+验证附件的输入处理和输出吸附逻辑。
+"""
+
 import unittest
 import json
 from unittest.mock import patch
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-# 假设您的项目结构如下，请根据实际情况调整 import 路径
 # 模拟环境导入
 import sys
 import os
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../..")))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../../..")))
 
 from Backend.artificial_intelligence.service.integrated import handle_integrated_entrance
 from Backend.artificial_intelligence.agent.interface import process_chat_request

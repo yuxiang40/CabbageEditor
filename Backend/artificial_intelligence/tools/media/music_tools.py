@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from Backend.artificial_intelligence.config.ai_config import AIConfig, ProviderConfig
 from Backend.artificial_intelligence.models.client_music import SunoMusicClient
 from Backend.artificial_intelligence.service.context import get_current_session
-from Backend.artificial_intelligence.service.file_registry import get_file_registry
+from Backend.artificial_intelligence.service.media_registry import get_media_registry
 from Backend.artificial_intelligence.service.storage_adapter import get_storage_adapter
 from Backend.artificial_intelligence.tools.response_adapter import (
     build_part,
@@ -53,12 +53,12 @@ class TextToBGMInput(BaseModel):
         description="是否同步等待任务完成。True 将轮询任务详情并在成功后下载音频。False 立即返回任务ID。",
     )
     max_wait_seconds: int = Field(
-        default=600,
-        description="最大等待时间（秒），仅在 wait=True 时生效。",
+        default=None,
+        description="最大等待时间（秒），从CONFIG读取。",
     )
     poll_interval: float = Field(
-        default=3.0,
-        description="轮询间隔（秒），仅在 wait=True 时生效。",
+        default=None,
+        description="轮询间隔（秒），从CONFIG读取。",
     )
 
 
@@ -105,7 +105,7 @@ def load_music_tools(config: AIConfig):
                 _MUSIC_CLIENT_CACHE = SunoMusicClient(provider)
 
     client = _MUSIC_CLIENT_CACHE
-    file_registry = get_file_registry()
+    media_registry = get_media_registry()
     storage_adapter = get_storage_adapter()
 
     def _generate_bgm(
@@ -114,9 +114,28 @@ def load_music_tools(config: AIConfig):
         model: str = "V5",
         duration: int = 20,
         wait: bool = True,
-        max_wait_seconds: int = 600,
-        poll_interval: float = 3.0,
+        max_wait_seconds: int = None,
+        poll_interval: float = None,
     ) -> str:
+        # 应用配置默认值
+        if max_wait_seconds is None or poll_interval is None:
+            try:
+                from Backend.artificial_intelligence.config.ai_config import (
+                    get_ai_config,
+                )
+
+                config = get_ai_config()
+                if max_wait_seconds is None:
+                    max_wait_seconds = config.polling.max_wait_seconds
+                if poll_interval is None:
+                    poll_interval = config.polling.music_interval
+            except Exception:
+                # 回退到硬编码默认值
+                if max_wait_seconds is None:
+                    max_wait_seconds = 600
+                if poll_interval is None:
+                    poll_interval = 3.0
+
         data = TextToBGMInput(
             prompt=prompt,
             style=style,
@@ -186,12 +205,14 @@ def load_music_tools(config: AIConfig):
                             session_id=session_id,
                             resource_type="audio",
                         )
-                        audio_items.append({
-                            "url": local_url,
-                            "title": item.get("title") or data.prompt,
-                            "duration": item.get("duration"),
-                            "image_url": item.get("image_url"),
-                        })
+                        audio_items.append(
+                            {
+                                "url": local_url,
+                                "title": item.get("title") or data.prompt,
+                                "duration": item.get("duration"),
+                                "image_url": item.get("image_url"),
+                            }
+                        )
 
             if not audio_items:
                 raise RuntimeError("未在结果中找到音频数据")
@@ -207,17 +228,20 @@ def load_music_tools(config: AIConfig):
             for extra_item in audio_items[1:]:
                 # 为每个额外音频创建一个简单任务，直接返回 URL
                 extra_url = extra_item["url"]
-                extra_fid = file_registry.submit(
+                extra_fid = media_registry.submit(
                     task_fn=lambda u=extra_url: u,
                     resource_type="audio",
                     session_id=session_id,
+                    content_text=extra_item.get("title", ""),
                 )
-                extra_file_ids.append({
-                    "file_id": extra_fid,
-                    "title": extra_item.get("title", ""),
-                    "duration": extra_item.get("duration"),
-                    "image_url": extra_item.get("image_url"),
-                })
+                extra_file_ids.append(
+                    {
+                        "file_id": extra_fid,
+                        "title": extra_item.get("title", ""),
+                        "duration": extra_item.get("duration"),
+                        "image_url": extra_item.get("image_url"),
+                    }
+                )
 
             return {
                 "url": primary["url"],
@@ -229,10 +253,11 @@ def load_music_tools(config: AIConfig):
 
         try:
             # 提交任务到注册表，立即返回 file_id
-            file_id = file_registry.submit(
+            file_id = media_registry.submit(
                 task_fn=task,
                 resource_type="audio",
                 session_id=session_id,
+                content_text=data.prompt,
             )
 
             # 构建 part，使用 file_id（content_url 为 fileid://{id}，延迟解析）

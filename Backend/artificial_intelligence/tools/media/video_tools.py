@@ -17,7 +17,7 @@ from Backend.artificial_intelligence.config.ai_config import AIConfig, MediaTool
 from Backend.artificial_intelligence.models.client_video import DashScopeVideoClient
 from Backend.artificial_intelligence.models.utils import resize_image_with_constraints
 from Backend.artificial_intelligence.service.context import get_current_session
-from Backend.artificial_intelligence.service.file_registry import get_file_registry
+from Backend.artificial_intelligence.service.media_registry import get_media_registry
 from Backend.artificial_intelligence.service.storage_adapter import get_storage_adapter
 from Backend.artificial_intelligence.tools.response_adapter import (
     build_part,
@@ -108,7 +108,7 @@ def load_video_tools(config: AIConfig) -> List[StructuredTool]:
                 )
 
     client = _VIDEO_CLIENT_CACHE
-    file_registry = get_file_registry()
+    media_registry = get_media_registry()
     storage_adapter = get_storage_adapter()
 
     def _generate_video(
@@ -138,8 +138,20 @@ def load_video_tools(config: AIConfig) -> List[StructuredTool]:
                 error_message="图生视频必须提供图片 URL"
             ).to_envelope(interface_type="video")
 
-        # 准备图片 URL（直接使用，不做解析转换）
+        # 准备图片 URL
         input_image_url = data.image_url
+
+        # 如果是 fileid:// URL，解析为真实 URL
+        if input_image_url.startswith("fileid://"):
+            file_id = input_image_url[9:]  # 提取 "fileid://" 后的部分
+            try:
+                input_image_url = media_registry.resolve(file_id, timeout=600.0)
+                logger.debug(f"解析 file_id {file_id} -> {input_image_url}")
+            except Exception as e:
+                logger.error(f"解析 file_id {file_id} 失败: {e}")
+                return build_error_result(
+                    error_message=f"无法解析图片 file_id: {e}"
+                ).to_envelope(interface_type="video")
 
         # 如果是本地文件，尝试压缩以避免上传超时
         if input_image_url.startswith("file://"):
@@ -182,10 +194,11 @@ def load_video_tools(config: AIConfig) -> List[StructuredTool]:
 
         try:
             # 提交任务到注册表，立即返回 file_id
-            file_id = file_registry.submit(
+            file_id = media_registry.submit(
                 task_fn=task,
                 resource_type="video",
                 session_id=session_id,
+                content_text=data.prompt,
             )
 
             # 构建 part，使用 file_id（content_url 延迟解析）

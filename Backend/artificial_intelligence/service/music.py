@@ -14,6 +14,7 @@ from Backend.artificial_intelligence.service.common import (
     extract_parameter,
     parse_tool_response,
 )
+from Backend.artificial_intelligence.service.concurrency import session_concurrency
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +38,33 @@ def handle_music_generation(payload: Any) -> str:
     request_data: Dict[str, Any] = ensure_dict(payload)
     metadata = request_data.get("metadata", {})
     session_id = request_data.get("session_id") or "default"
+    cfg = get_ai_config()
+
+    # 使用统一的并发控制
+    with session_concurrency(session_id, cfg) as acquired:
+        if not acquired:
+            return build_error_response(
+                interface_type="music",
+                session_id=session_id,
+                metadata=metadata,
+                exc=RuntimeError("并发繁忙，请稍后重试"),
+            )
+        return _handle_music_generation_inner(request_data, session_id, metadata, cfg)
+
+
+def _handle_music_generation_inner(
+    request_data: Dict[str, Any],
+    session_id: str,
+    metadata: Dict[str, Any],
+    cfg,
+) -> str:
+    """音乐生成内部实现（在并发控制内执行）"""
     try:
         logger.debug(f"收到音乐生成请求: {request_data}")
         prompt = _extract_prompt(request_data)
         if not prompt:
             raise ValueError("缺少音乐生成的 prompt")
-        cfg = get_ai_config()
+
         from Backend.artificial_intelligence.tools.media.music_tools import (
             load_music_tools,
         )

@@ -69,3 +69,5 @@ Backend_backup/
 Backend_legacy/
 autosave/
 Backend/artificial_intelligence/config/ai_settings.py
+InnerAgentWorkflow/
+ Backend/artificial_intelligence/experiments/service_tests/reports/
