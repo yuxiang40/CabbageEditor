@@ -2,9 +2,7 @@ from __future__ import annotations
 import typing as _t
 import logging
 
-# import weakref
-
-# from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
@@ -28,31 +26,27 @@ def setup_webchannel_for_view(
     central_manager,
     *,
     shared_services: dict[str, object] | None = None,
-    # 回调函数保持不变
     on_create_route: _t.Callable | None = None,
     on_remove_route: _t.Callable | None = None,
     on_message_to_dock: _t.Callable[[str, str], None] | None = None,
     on_command_to_main: _t.Callable[[str, str], None] | None = None,
     extra_objects: dict[str, object] | None = None,
 ) -> WebChannelContext:
-
-    # 1. 每个页面必须拥有独立的 QWebChannel (这是 Qt 的要求)
+    """为 WebEngineView 设置 WebChannel 并注册服务"""
+    
     if view.page().webChannel():
         view.page().setWebChannel(None)
 
     channel = QWebChannel(view)
-    # logger.debug(f"[WebChannel] 为视图 {view} 创建新 Channel")
 
-    # 2. 准备要注册的服务集合
-    # 将传入的 共享服务 和 额外对象 合并处理
+    # 合并服务和额外对象
     final_services = {}
     if shared_services:
         final_services.update(shared_services)
     if extra_objects:
         final_services.update(extra_objects)
 
-    # 3. 批量注册对象到 Channel
-    # 注意：同一个 Python 对象可以注册给多个不同的 QWebChannel，这是安全的
+    # 注册对象到 Channel
     registered_count = 0
     for name, obj in final_services.items():
         if obj:
@@ -66,65 +60,46 @@ def setup_webchannel_for_view(
 
     active_connections = []
 
-    # 4. 处理 AppService 的信号绑定 (如果存在)
+    # 处理 AppService 的信号绑定
     if "appService" in final_services:
         app_service = final_services["appService"]
 
-        # 辅助函数：先断开旧的，再连新的
         def safe_reconnect(signal, slot, name):
+            """使用 UniqueConnection 防止重复连接"""
             if not slot:
                 return
             try:
-                # 尝试断开 (如果 slot 是 self.method，这里就能成功)
-                signal.disconnect(slot)
-            except (RuntimeError, TypeError):
-                # 之前没连过，或者连的是不同的对象，忽略
-                pass
-
-            try:
-                # 建立连接
-                signal.connect(slot)
-                # 记录下来：(信号, 槽)
+                signal.connect(slot, Qt.UniqueConnection)
                 active_connections.append((signal, slot))
+            except RuntimeError:
+                pass
             except Exception as e:
                 logger.error(f"绑定 {name} 失败: {e}")
 
-        # 使用 safe_reconnect（新统一命名信号）
-        safe_reconnect(
-            app_service.route_creation_requested, on_create_route, "route_creation"
-        )
-        safe_reconnect(
-            app_service.route_removal_requested, on_remove_route, "route_removal"
-        )
-        safe_reconnect(
-            app_service.main_command_execution_requested, on_command_to_main, "main_command_execution"
-        )
+        safe_reconnect(app_service.route_creation_requested, on_create_route, "route_creation")
+        safe_reconnect(app_service.route_removal_requested, on_remove_route, "route_removal")
+        safe_reconnect(app_service.main_command_execution_requested, on_command_to_main, "main_command_execution")
 
-        # 特殊处理 message_to_dock
-        # 如果调用者传了 lambda，这里依然会 warning，但至少能跑
         if on_message_to_dock:
-            safe_reconnect(
-                app_service.dock_message_send_requested,
-                on_message_to_dock,
-                "dock_message_send",
-            )
+            safe_reconnect(app_service.dock_message_send_requested, on_message_to_dock, "dock_message_send")
 
     view.page().setWebChannel(channel)
-    return WebChannelContext(channel=channel, services=final_services)
+    return WebChannelContext(channel=channel, services=final_services, connections=active_connections)
 
 
 def teardown_webchannel_for_view(view: QWebEngineView, ctx: WebChannelContext) -> None:
-    """彻底清理，防止 Global Service 引用泄漏和 Expect Troubles 错误"""
+    """清理 WebChannel，断开信号连接"""
     if not ctx:
         return
-    # 1. 断开所有信号连接
+
+    # 断开所有信号连接
     for signal, slot in ctx.connections:
         try:
             signal.disconnect(slot)
         except (RuntimeError, TypeError):
-            pass  # 已经断开了也没事
+            pass
 
-    # 2. 清理 Channel
+    # 清理 Channel
     try:
         if view and view.page():
             view.page().setWebChannel(None)
@@ -137,7 +112,3 @@ def teardown_webchannel_for_view(view: QWebEngineView, ctx: WebChannelContext) -
             ctx.channel.deleteLater()
         except Exception:
             pass
-
-    # 注意：不要在这里 disconnect app_service 的信号，
-    # 因为 disconnect() 不带参数会断开所有连接（包括其他窗口的连接）。
-    # 如果需要精细化断开，需要上层逻辑显式持有 connection 句柄。

@@ -6,6 +6,7 @@ import mimetypes
 from pathlib import Path
 from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtWidgets import QApplication
+import weakref
 
 
 class AppService(QObject):
@@ -15,41 +16,83 @@ class AppService(QObject):
     dock_message_send_requested = Signal(str, str)
     main_command_execution_requested = Signal(str, str)
 
-    @Slot(str, str, str, str, str)
+    @Slot(str, str, str, str, str, result=str)
     def add_dock_widget(self, routename: str, routepath: str, position: str = "left", floatposition: str = "None",
-                        size: str | None = None) -> None:
+                        size: str | None = None) -> str:
         try:
             size_obj = json.loads(size) if isinstance(size, str) and size else None
         except json.JSONDecodeError:
             size_obj = None
         self.route_creation_requested.emit(routename, routepath, position, floatposition, size_obj)
+        return json.dumps({"status": "success", "action": "add_dock_widget", "routename": routename})
 
     # Provide a convenience alias method name
     add_dock = add_dock_widget
 
-    @Slot(str)
-    def remove_dock_widget(self, routename: str) -> None:
+    @Slot(str, result=str)
+    def remove_dock_widget(self, routename: str) -> str:
         self.route_removal_requested.emit(routename)
+        return json.dumps({"status": "success", "action": "remove_dock_widget", "routename": routename})
 
     # alias
     remove_dock = remove_dock_widget
 
-    @Slot(str, str)
-    def send_message_to_dock(self, routename: str, json_data: str) -> None:
-        self.dock_message_send_requested.emit(routename, json_data)
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        # 弱引用字典：routename -> QObject
+        self._listeners = weakref.WeakValueDictionary()
 
-    @Slot(str, str)
-    def send_command_to_main(self, command_name: str, command_data: str) -> None:
+    @Slot(str, str, result=str)
+    def send_message_to_dock(self, routename: str, json_data: str) -> str:
+        """优先使用定向 listener 调用，若找不到 listener 再广播旧信号以兼容老前端。"""
+        try:
+            listener = self._listeners.get(routename)
+            if listener is not None:
+                # 如果 listener 有 receive_message 方法，直接调用以避免广播
+                try:
+                    func = getattr(listener, 'receive_message', None)
+                    if callable(func):
+                        func(json_data)
+                        return json.dumps({"status": "success", "routename": routename, "delivered": True})
+                except Exception:
+                    pass
+
+            # 回退到广播模式（向后兼容）
+            self.dock_message_send_requested.emit(routename, json_data)
+            return json.dumps({"status": "success", "action": "send_message_to_dock", "delivered": False})
+        except Exception as e:
+            return json.dumps({"status": "error", "message": str(e)})
+
+    def register_listener(self, routename: str, listener: QObject) -> None:
+        """在后端为某个 routename 注册 Python 端 listener（通常由 RouteDockWidget 调用）。"""
+        try:
+            if routename:
+                # WeakValueDictionary 只接受 objects as values — 存储弱引用
+                self._listeners[routename] = listener
+        except Exception:
+            pass
+
+    def unregister_listener(self, routename: str) -> None:
+        try:
+            if routename in self._listeners:
+                del self._listeners[routename]
+        except Exception:
+            pass
+
+    @Slot(str, str, result=str)
+    def send_command_to_main(self, command_name: str, command_data: str) -> str:
         self.main_command_execution_requested.emit(command_name, command_data)
+        return json.dumps({"status": "success", "action": "send_command_to_main"})
 
     @Slot()
     def close_process(self) -> None:
         QApplication.quit()
         os._exit(0)
 
-    @Slot(str, str)
-    def send_message_to_main(self, command_name: str, command_data: str) -> None:
+    @Slot(str, str, result=str)
+    def send_message_to_main(self, command_name: str, command_data: str) -> str:
         self.main_command_execution_requested.emit(command_name, command_data)
+        return json.dumps({"status": "success", "action": "send_message_to_main"})
 
     # alias for clarity
     send_command = send_message_to_main
