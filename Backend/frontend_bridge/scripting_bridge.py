@@ -2,15 +2,14 @@ from __future__ import annotations
 import os
 import json
 import logging
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QObject, Slot
 from config.app_config import get_app_config
 
 logger = logging.getLogger(__name__)
 
 
 class ScriptingService(QObject):
-    # 统一命名信号
-    script_execution_failed = Signal(str)
+    """脚本服务 - 纯 Promise 模式，所有操作通过返回值传递结果"""
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -18,8 +17,8 @@ class ScriptingService(QObject):
         self.script_dir = str(config.paths.script_dir)
         os.makedirs(self.script_dir, exist_ok=True)
 
-    @Slot(str, int)
-    def execute_python_code(self, code: str, index: int) -> None:
+    @Slot(str, int, result=str)
+    def execute_python_code(self, code: str, index: int) -> str:
         try:
             filename = "blockly_code.py"
             filepath = os.path.join(self.script_dir, filename)
@@ -59,14 +58,8 @@ class ScriptingService(QObject):
                                 sf_f.write(new_content)
             except Exception:
                 pass
+
+            return json.dumps({"status": "success", "filepath": filepath})
         except Exception as e:
             logger.exception("执行Python代码时出错: %s", str(e))
-            error_response = {
-                "status": "error",
-                "message": str(e),
-            }
-            try:
-                payload = json.dumps(error_response)
-                self.script_execution_failed.emit(payload)
-            except Exception:
-                pass
+            return json.dumps({"status": "error", "message": str(e)})
