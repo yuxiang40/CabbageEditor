@@ -19,6 +19,9 @@ class ScriptingService(QObject):
 
     @Slot(str, int, result=str)
     def execute_python_code(self, code: str, index: int) -> str:
+        import time
+        start_time = time.perf_counter()
+        
         try:
             filename = "blockly_code.py"
             filepath = os.path.join(self.script_dir, filename)
@@ -42,6 +45,9 @@ class ScriptingService(QObject):
 
             with open(run_script_path, "w", encoding="utf-8") as f:
                 f.write(run_script_content)
+            
+            elapsed = (time.perf_counter() - start_time) * 1000
+            logger.info(f"[ScriptingService] 脚本文件写入完成: {elapsed:.1f}ms")
             logger.debug(f"脚本文件创建成功: {filepath}")
             logger.debug(f"runScript.py创建/覆盖成功: {run_script_path}")
 
