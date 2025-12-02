@@ -45,17 +45,61 @@ const props = defineProps({
 // 新增事件：toggleFloat（仅保留此事件）
 const emit = defineEmits(['close', 'toggleFloat']);
 
-const { startDrag, onDrag, stopDrag } = useDragResize();
+const { dragState, onDrag, stopDrag, isFloating } = useDragResize();
+
+/**
+ * DockTitleBar 使用 Pointer Capture 模式:
+ * - 在 pointerdown 时捕获指针
+ * - 所有后续 pointermove 事件都会发送到这个元素
+ * - 无需使用 document 事件监听器
+ * 
+ * 注意：这里不调用 startDrag()，因为 startDrag 会添加 document 事件监听器。
+ * 我们直接设置 isDragging 状态，并使用 Pointer Capture 来跟踪拖拽。
+ */
 
 function onPointerDown(e) {
-  try { e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId); } catch(_) {}
-  startDrag(e);
+  if (e.button !== 0) return;
+  
+  // 捕获指针
+  try { 
+    e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId); 
+  } catch(_) {}
+  
+  // 设置拖拽状态（不调用 startDrag 以避免添加 document 事件）
+  dragState.value.isDragging = true;
+  dragState.value.startX = e.clientX;
+  dragState.value.startY = e.clientY;
+  
+  // 触发 dockBridge 的开始拖拽
+  if (window.dockBridge && typeof window.dockBridge.start_drag === 'function') {
+    try {
+      window.dockBridge.start_drag(Math.floor(e.clientX), Math.floor(e.clientY));
+    } catch (err) { /* ignore */ }
+  } else {
+    // 兼容旧路径
+    if (!isFloating.value) {
+      isFloating.value = true;
+      const routename = window.__dockRouteName;
+      const app = window.appService;
+      if (routename && app && typeof app.send_message_to_dock === 'function') {
+        try {
+          app.send_message_to_dock(routename, JSON.stringify({ event: 'float', routename, isFloating: true }));
+        } catch (err) { /* ignore */ }
+      }
+    }
+  }
+  
+  e.preventDefault();
 }
+
 function onPointerMove(e) {
   onDrag(e);
 }
+
 function onPointerUp(e) {
-  try { e.currentTarget.releasePointerCapture && e.currentTarget.releasePointerCapture(e.pointerId); } catch(_) {}
+  try { 
+    e.currentTarget.releasePointerCapture && e.currentTarget.releasePointerCapture(e.pointerId); 
+  } catch(_) {}
   stopDrag(e);
 }
 
