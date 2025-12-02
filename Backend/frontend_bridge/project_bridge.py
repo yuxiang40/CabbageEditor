@@ -8,7 +8,7 @@ from Backend.utils import FileHandler
 
 # 文件类型配置表
 _FILE_TYPE_CONFIG = {
-    "model": ("选择模型文件", "3D模型文件 (*.obj *.fbx *.dae)"),
+    "model": ("选择模型文件", "3D模型文件 (*.obj *.fbx *.dae *.usd *.usda *.usdz)"),
     "multimedia": ("选择多媒体文件", "多媒体文件 (*.mp4 *.avi *.mov *.mp3 *.wav)"),
     "scene": ("选择场景文件", "场景文件 (*.json)"),
 }
