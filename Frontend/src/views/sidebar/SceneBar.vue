@@ -1,5 +1,5 @@
 <template>
-  <div class="border-2 border-[#84a65b] min-h-screen relative">
+  <div class="border-2 border-[#84a65b] min-h-screen relative bg-[#282828]/70">
     <DockTitleBar title="场景" extraClass="bg-[#84A65B] rounded-t-md" @close="CloseFloat"/>
     <!-- 四周拖动边框 -->
     <div class="absolute top-0 left-0 w-full h-2 cursor-n-resize z-40" @mousedown="(e) => startResize(e, 'n')"></div>
@@ -12,103 +12,156 @@
     <div class="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-40" @mousedown="(e) => startResize(e, 'se')"></div>
 
     <!-- 主内容区域 -->
-    <div class="p-4 shadow-md w-full bg-[#a8a4a3]/65 flex flex-col" style="height: calc(100vh - 48px);">
-      <div class="flex flex-col gap-2 mb-4">
-        <div class="flex gap-2">
-          <div class="relative">
-            <button @click.stop="ToggleModelDropdown"
-                    class="w-24 justify-center px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-white text-sm rounded transition-colors duration-200 flex items-center">
-              导入
-              <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                   xmlns="http://www.w3.org/2000/svg">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-              </svg>
+    <div class="flex flex-col" style="height: calc(100vh - 48px);">
+      <!-- 工具栏 -->
+      <div class="flex items-center gap-1 px-2 py-1.5 bg-[#3c3c3c]/60 border-b border-[#1a1a1a]/30">
+        <!-- 导入下拉 -->
+        <div class="relative">
+          <button @click.stop="ToggleModelDropdown"
+                  class="p-1.5 hover:bg-[#545454] rounded text-[#e0e0e0] text-xs flex items-center gap-1"
+                  title="导入">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+            </svg>
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+            </svg>
+          </button>
+          <div v-if="ShowModelDropdown"
+               v-click-outside="CloseModelDropdown"
+               class="absolute z-20 mt-1 w-32 bg-[#3c3c3c] rounded shadow-lg border border-[#1a1a1a]">
+            <button @click.stop="HandleFileImport"
+                    class="block w-full px-3 py-1.5 text-xs text-[#e0e0e0] hover:bg-[#545454] text-left">
+              📦 模型
             </button>
-            <div v-if="ShowModelDropdown"
-                 v-click-outside="CloseModelDropdown"
-                 class="absolute z-10 mt-1 w-40 bg-[#a8a4a3]/65 rounded-md shadow-lg">
-              <div class="py-1">
-                <button @click.stop="HandleFileImport"
-                        class="block w-full px-4 py-2 text-sm text-white hover:bg-gray-600 hover:text-gray-900 text-left">
-                  模型
-                </button>
-                <button @click.stop="HandleSceneImport"
-                        class="block w-full px-4 py-2 text-sm text-white hover:bg-gray-600 hover:text-gray-900 text-left">
-                  场景
-                </button>
-                <button @click.stop="HandleMultimediaImport"
-                        class="block w-full px-4 py-2 text-sm text-white hover:bg-gray-600 hover:text-gray-900 text-left">
-                  多媒体
-                </button>
-              </div>
-            </div>
+            <button @click.stop="HandleSceneImport"
+                    class="block w-full px-3 py-1.5 text-xs text-[#e0e0e0] hover:bg-[#545454] text-left">
+              🎬 场景
+            </button>
+            <button @click.stop="HandleMultimediaImport"
+                    class="block w-full px-3 py-1.5 text-xs text-[#e0e0e0] hover:bg-[#545454] text-left">
+              🎵 多媒体
+            </button>
           </div>
-          <button @click.stop="ImportLightSource"
-                  class="w-24 flex items-center justify-center px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-white text-sm rounded transition-colors duration-200">
-            光源
-          </button>
-          <button @click.stop="ImportCamera"
-                  class="w-24 flex items-center justify-center px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-white text-sm rounded transition-colors duration-200">
-            摄像头
-          </button>
         </div>
-        <div class="flex gap-2">
-          <button @click.stop="SaveScene"
-                  class="w-24 flex items-center justify-center px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-white text-sm rounded transition-colors duration-200">
-            保存场景
-          </button>
-          <button @click.stop="ToggleRecord"
-                  class="w-24 flex items-center justify-center px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-white text-sm rounded transition-colors duration-200">
-            {{ recording ? '暂停录制' : '开始录制' }}
-          </button>
-          <button @click.stop="DayNightCycle"
-                  class="w-24 flex items-center justify-center px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-white text-sm rounded transition-colors duration-200">
-            昼夜变换
-          </button>
-        </div>
-      </div>
-      <div class="flex items-center justify-between gap-2 mb-4">
-        <label class="text-write whitespace-nowrap">光照方向：</label>
-        <label class="text-write">x</label>
-        <input type="number" step="0.1" @change="UpdateSunPosition" @input="e => px = e.target.value"
-               class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-               :value="px"/>
-        <label class="text-write">y</label>
-        <input type="number" step="0.1" @change="UpdateSunPosition" @input="e => py = e.target.value"
-               class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-               :value="py"/>
-        <label class="text-write">z</label>
-        <input type="number" step="0.1" @change="UpdateSunPosition" @input="e => pz = e.target.value"
-               class="w-20 p-1 text-center border rounded-md focus:outline-none focus:ring-2 text-write focus:ring-blue-400 bg-[#686868]/70"
-               :value="pz"/>
+        <button @click.stop="ImportLightSource"
+                class="p-1.5 hover:bg-[#545454] rounded text-[#e0e0e0]" title="添加灯光">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7M9 21v-1h6v1a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1m3-17a5 5 0 0 0-5 5c0 2.05 1.23 3.81 3 4.58V16h4v-2.42c1.77-.77 3-2.53 3-4.58a5 5 0 0 0-5-5z"/>
+          </svg>
+        </button>
+        <button @click.stop="ImportCamera"
+                class="p-1.5 hover:bg-[#545454] rounded text-[#e0e0e0]" title="添加摄像头">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/>
+          </svg>
+        </button>
+        <div class="w-px h-4 bg-[#1a1a1a] mx-1"></div>
+        <button @click.stop="SaveScene"
+                class="p-1.5 hover:bg-[#545454] rounded text-[#e0e0e0]" title="保存场景">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path>
+          </svg>
+        </button>
+        <button @click.stop="DayNightCycle"
+                class="p-1.5 hover:bg-[#545454] rounded text-[#e0e0e0]" title="昼夜循环">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/>
+          </svg>
+        </button>
       </div>
 
-      <div class="flex-1 overflow-y-auto">
-        <!-- 场景列表 - 瀑布流布局 -->
-        <div class="grid grid-cols-1 gap-4">
-          <div v-for="scene in sceneImages" :key="scene.name" class="mb-4 break-inside-avoid">
-            <div
-                class="bg-[#E8E8E8]/80 rounded-lg shadow-sm overflow-hidden hover:bg-[#E8E8E8]/80 transition-all duration-200">
-              <div class="p-3 flex justify-between items-center">
-                <div class="flex flex-col w-full">
-                  <div class="flex items-center justify-between">
-                    <span class="text-sm font-medium text-gray-900 truncate" :title="scene.name"
-                          @dblclick="ControlObject(scene)">
-                      {{ scene.name }}
-                    </span>
-                    <button @click.stop="DeleteActor(scene)"
-                            class="ml-2 w-4 h-4 flex items-center justify-center text-red-500 hover:text-red-700">
-                      ×
-                    </button>
-                  </div>
-                  <span class="text-xs text-gray-500 truncate" :title="scene.path">
-                    {{ FileTypeLabel(scene.type) }}
-                  </span>
-                </div>
-              </div>
+      <!-- 光照控制 -->
+      <div class="flex items-center gap-2 px-2 py-1.5 bg-[#353535]/60 border-b border-[#1a1a1a]/30">
+        <span class="text-[#909090] text-xs">☀️</span>
+        <div class="flex items-center gap-1">
+          <span class="text-[#909090] text-xs w-3">X</span>
+          <input type="number" step="0.1" @change="UpdateSunPosition" @input="e => px = e.target.value"
+                 class="w-14 px-1 py-0.5 text-xs text-center bg-[#1a1a1a] text-[#e0e0e0] rounded border border-[#3c3c3c] focus:border-[#84a65b] focus:outline-none"
+                 :value="px"/>
+        </div>
+        <div class="flex items-center gap-1">
+          <span class="text-[#909090] text-xs w-3">Y</span>
+          <input type="number" step="0.1" @change="UpdateSunPosition" @input="e => py = e.target.value"
+                 class="w-14 px-1 py-0.5 text-xs text-center bg-[#1a1a1a] text-[#e0e0e0] rounded border border-[#3c3c3c] focus:border-[#84a65b] focus:outline-none"
+                 :value="py"/>
+        </div>
+        <div class="flex items-center gap-1">
+          <span class="text-[#909090] text-xs w-3">Z</span>
+          <input type="number" step="0.1" @change="UpdateSunPosition" @input="e => pz = e.target.value"
+                 class="w-14 px-1 py-0.5 text-xs text-center bg-[#1a1a1a] text-[#e0e0e0] rounded border border-[#3c3c3c] focus:border-[#84a65b] focus:outline-none"
+                 :value="pz"/>
+        </div>
+      </div>
+
+      <!-- 场景树 -->
+      <div class="flex-1 overflow-y-auto bg-[#282828]/50">
+        <!-- 场景根节点 -->
+        <div class="select-none">
+          <!-- Scene Collection -->
+          <div class="flex items-center px-2 py-1 bg-[#3c3c3c]/50 border-b border-[#1a1a1a]/30">
+            <svg class="w-3 h-3 text-[#909090] mr-1" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M7 10l5 5 5-5z"/>
+            </svg>
+            <span class="text-xs text-[#e0e0e0] font-medium">Scene Collection</span>
+            <span class="ml-auto text-xs text-[#666]">{{ sceneImages.length }}</span>
+          </div>
+          
+          <!-- 对象列表 -->
+          <div class="pl-2">
+            <div v-for="(scene, index) in sceneImages" 
+                 :key="scene.name" 
+                 class="group flex items-center px-2 py-0.5 hover:bg-[#3c3c3c]/50 cursor-pointer border-l-2 border-transparent hover:border-[#84a65b]"
+                 :class="{ 'bg-[#264f78]/60': selectedItem === scene.name }"
+                 @click="selectedItem = scene.name"
+                 @dblclick="ControlObject(scene)">
+              <!-- 图标 -->
+              <span class="w-5 flex-shrink-0">
+                <template v-if="scene.type === 'light'">
+                  <svg class="w-4 h-4 text-[#ffd54f]" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7z"/>
+                  </svg>
+                </template>
+                <template v-else-if="scene.type === 'camera'">
+                  <svg class="w-4 h-4 text-[#90caf9]" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/>
+                  </svg>
+                </template>
+                <template v-else>
+                  <svg class="w-4 h-4 text-[#e0e0e0]" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+                  </svg>
+                </template>
+              </span>
+              <!-- 名称 -->
+              <span class="text-xs text-[#e0e0e0] truncate flex-1" :title="scene.name">
+                {{ scene.name }}
+              </span>
+              <!-- 类型标签 -->
+              <span class="text-[10px] text-[#666] mr-2 hidden group-hover:inline">
+                {{ getTypeShort(scene.type) }}
+              </span>
+              <!-- 删除按钮 -->
+              <button @click.stop="DeleteActor(scene)"
+                      class="w-4 h-4 flex items-center justify-center text-[#666] hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+            
+            <!-- 空状态 -->
+            <div v-if="sceneImages.length === 0" class="px-4 py-8 text-center">
+              <span class="text-xs text-[#666]">场景为空，点击 + 添加对象</span>
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- 底部状态栏 -->
+      <div class="flex items-center justify-between px-2 py-1 bg-[#3c3c3c]/60 border-t border-[#1a1a1a]/30 text-[10px] text-[#909090]">
+        <span>对象: {{ sceneImages.length }}</span>
+        <span>{{ currentSceneName }}</span>
       </div>
     </div>
   </div>
@@ -125,16 +178,24 @@ import { useErrorHandler } from '@/composables/useErrorHandler.js';
 
 const { error: logError, warn: logWarn } = useErrorHandler('SceneBar');
 
-const FileTypeLabel = (type) => {
+const getTypeShort = (type) => {
   const lowerType = (type || 'obj').toLowerCase();
-  if (['obj', 'fbx', 'dae'].includes(lowerType)) {
-    return `3D模型文件 (*.${lowerType})`;
-  }
-  if (['mp4', 'avi', 'mov', 'mp3', 'wav'].includes(lowerType)) {
-    return `多媒体文件 (*.${lowerType})`;
-  }
-  return '其他类型';
+  const typeMap = {
+    'light': 'Light',
+    'camera': 'Camera',
+    'obj': 'Mesh',
+    'fbx': 'Mesh',
+    'dae': 'Mesh',
+    'mp4': 'Video',
+    'avi': 'Video',
+    'mov': 'Video',
+    'mp3': 'Audio',
+    'wav': 'Audio'
+  };
+  return typeMap[lowerType] || 'Object';
 };
+
+const selectedItem = ref(null);
 
 const {
   resizeState,
@@ -197,14 +258,40 @@ const CloseModelDropdown = () => {
   ShowModelDropdown.value = false;
 };
 
-const ImportLightSource = async () => {
-  ShowModelDropdown.value = false;
-  logWarn('ImportLightSource 功能未实现');
+// 生成唯一名称（避免重复）
+const generateUniqueName = (baseName) => {
+  let name = baseName;
+  let counter = 1;
+  while (sceneImages.value.find(item => item.name === name)) {
+    name = `${baseName}_${counter}`;
+    counter++;
+  }
+  return name;
 };
 
-const ImportCamera = async () => {
+// 灯光资源路径
+const LIGHT_MODEL_PATH = 'assets/Ball.obj';
+// 摄像头资源路径
+const CAMERA_MODEL_PATH = 'assets/Ball.obj';
+
+const ImportLightSource = () => {
   ShowModelDropdown.value = false;
-  logWarn('ImportCamera 功能未实现');
+  const lightName = generateUniqueName('Light');
+  addActorToList({
+    name: lightName,
+    path: LIGHT_MODEL_PATH,
+    type: 'light'
+  });
+};
+
+const ImportCamera = () => {
+  ShowModelDropdown.value = false;
+  const cameraName = generateUniqueName('Camera');
+  addActorToList({
+    name: cameraName,
+    path: CAMERA_MODEL_PATH,
+    type: 'camera'
+  });
 };
 
 /**
@@ -266,18 +353,27 @@ const ToggleRecord = () => {
   logWarn('录制功能未实现');
 };
 
+// 切换选中状态
+const toggleVisibility = (scene) => {
+  scene.visible = scene.visible !== false ? false : true;
+};
+
 const DeleteActor = async (scene) => {
+  // 先从前端列表删除
+  sceneImages.value = sceneImages.value.filter(item => item.name !== scene.name);
+  
+  // 关闭对应的 Object Dock
+  try {
+    await appService.removeDockWidget(`Object_${scene.name}`);
+  } catch {
+    // 忽略（可能 Dock 不存在）
+  }
+  
+  // 尝试从后端删除（灯光/摄像头等纯前端添加的会失败，忽略即可）
   try {
     await sceneService.removeActor(currentSceneName.value, scene.name);
-    sceneImages.value = sceneImages.value.filter(item => item.name !== scene.name);
-    // 关闭对应的 Object Dock
-    try {
-      await appService.removeDockWidget(`Object_${scene.name}`);
-    } catch {
-      // 忽略（可能 Dock 不存在）
-    }
-  } catch (e) {
-    logError('删除角色失败', e);
+  } catch {
+    // 忽略后端错误
   }
 };
 
