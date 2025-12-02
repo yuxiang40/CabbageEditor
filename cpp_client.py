@@ -17,10 +17,12 @@ app_config = get_app_config()
 
 # ========== 设置环境变量 ==========
 if not app_config.runtime.enable_gpu:
-    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--disable-gpu --disable-gpu-compositing --enable-logging=stderr"
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
+        "--js-flags=--expose-gc --disable-gpu --disable-gpu-compositing --enable-logging=stderr"
+    )
     os.environ["QTWEBENGINE_DISABLE_GPU"] = "1"
     os.environ["QT_QUICK_BACKEND"] = "software"
-    os.environ['QT_OPENGL'] = 'software'
+    os.environ["QT_OPENGL"] = "software"
     os.environ["QT_DISABLE_DIRECT_COMPOSITION"] = "1"
     print("GPU 已禁用 - 使用软件渲染模式")
 
