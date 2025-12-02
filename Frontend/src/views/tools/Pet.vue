@@ -21,21 +21,11 @@ import { appService } from '@/utils/bridge.js';
 const { error: logError } = useErrorHandler('Pet');
 const {dragState, startDrag, stopDrag, onDrag, stopResize, onResize} = useDragResize();
 
-// 定义响应式状态变量
 const showContextMenu = ref(false);
 const contextMenuX = ref(0);
 const contextMenuY = ref(0);
 let isClosingMenu = false;
 
-const HandleResizeMove = (e) => {
-  if (dragState.value.isResizing) onResize(e);
-};
-
-const HandleResizeUp = () => {
-  if (dragState.value.isResizing) stopResize();
-};
-
-// 打开快捷栏
 const openContextMenu = (e) => {
   e.preventDefault();
   if (showContextMenu.value) {
@@ -83,16 +73,8 @@ const controlAITalkBar = async () => {
 };
 
 onMounted(() => {
-  document.addEventListener('mousemove', HandleResizeMove);
-  document.addEventListener('mouseup', HandleResizeUp);
-  document.addEventListener('mousemove', onDrag);
-  document.addEventListener('mouseup', stopDrag);
 });
 
 onUnmounted(() => {
-  document.removeEventListener('mousemove', HandleResizeMove);
-  document.removeEventListener('mouseup', HandleResizeUp);
-  document.removeEventListener('mousemove', onDrag);
-  document.removeEventListener('mouseup', stopDrag);
 });
 </script>

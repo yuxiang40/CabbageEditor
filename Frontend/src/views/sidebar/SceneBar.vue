@@ -315,27 +315,11 @@ const CloseFloat = async () => {
   }
 };
 
-const HandleResizeMove = (e) => {
-  if (resizeState.value.isResizing) onResize(e);
-};
-
-const HandleResizeUp = () => {
-  if (resizeState.value.isResizing) stopResize();
-};
-
 onMounted(() => {
   currentSceneName.value = route.query.sceneName || DEFAULT_SCENE_NAME;
-  document.addEventListener('mousemove', HandleResizeMove);
-  document.addEventListener('mouseup', HandleResizeUp);
-  document.addEventListener('mousemove', onDrag);
-  document.addEventListener('mouseup', stopDrag);
 });
 
 onUnmounted(() => {
-  document.removeEventListener('mousemove', HandleResizeMove);
-  document.removeEventListener('mouseup', HandleResizeUp);
-  document.removeEventListener('mousemove', onDrag);
-  document.removeEventListener('mouseup', stopDrag);
   if (dayNightInterval) {
     clearInterval(dayNightInterval);
     dayNightInterval = null;

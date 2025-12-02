@@ -806,21 +806,12 @@ window.receiveAIMessage = async (data) => {
   }
 };
 
-//关闭浮动窗口
 const closeFloat = async () => {
   try {
     await appService.removeDockWidget("AITalkBar");
   } catch (e) {
     logError('关闭 AITalkBar 失败', e);
   }
-};
-
-const handleResizeMove = (e) => {
-  if (dragState.value.isResizing) onResize(e);
-};
-
-const handleResizeUp = () => {
-  if (dragState.value.isResizing) stopResize();
 };
 
 const handleDockEvent = (routename, jsonData) => {
@@ -840,12 +831,6 @@ const handleDockEvent = (routename, jsonData) => {
 
 onMounted(async () => {
   await Bridge.waitForChannel();
-  document.addEventListener('mousemove', handleResizeMove);
-  document.addEventListener('mouseup', handleResizeUp);
-  document.addEventListener('mousemove', onDrag);
-  document.addEventListener('mouseup', stopDrag);
-  document.addEventListener('mousemove', onResize);
-  document.addEventListener('mouseup', stopResize);
   if (window.appService && window.appService.dock_message_send_requested) {
     try {
       window.appService.dock_message_send_requested.connect(handleDockEvent);
@@ -853,7 +838,6 @@ onMounted(async () => {
     }
   }
   
-  // 注册流式消息接收器（使用新统一命名信号）
   if (window.aiService && window.aiService.ai_inference_delta) {
     try {
       window.aiService.ai_inference_delta.connect(window.receiveAIMessageChunk);
@@ -862,7 +846,6 @@ onMounted(async () => {
     }
   }
   
-  // 点击外部关闭提示词面板
   document.addEventListener('click', handleGlobalClick, true);
 });
 
@@ -881,12 +864,6 @@ function handleGlobalClick(e) {
 }
 
 onUnmounted(() => {
-  document.removeEventListener('mousemove', handleResizeMove);
-  document.removeEventListener('mouseup', handleResizeUp);
-  document.removeEventListener('mousemove', onDrag);
-  document.removeEventListener('mouseup', stopDrag);
-  document.removeEventListener('mousemove', onResize);
-  document.removeEventListener('mouseup', stopResize);
   if (window.appService && window.appService.dock_message_send_requested) {
     try {
       window.appService.dock_message_send_requested.disconnect(handleDockEvent);
@@ -894,7 +871,6 @@ onUnmounted(() => {
     }
   }
   
-  // 断开流式消息接收器（使用新统一命名信号）
   if (window.aiService && window.aiService.ai_inference_delta) {
     try {
       window.aiService.ai_inference_delta.disconnect(window.receiveAIMessageChunk);
@@ -905,13 +881,11 @@ onUnmounted(() => {
   
   document.removeEventListener('click', handleGlobalClick, true);
   
-  // 清理超时定时器
   if (sendTimeout.value) {
     clearTimeout(sendTimeout.value);
     sendTimeout.value = null;
   }
   
-  // 清理流式完成定时器
   if (streamCompletionTimer.value) {
     clearTimeout(streamCompletionTimer.value);
     streamCompletionTimer.value = null;

@@ -122,12 +122,7 @@ const Out = async () => {
   }
 }
 
-onMounted(() => {
-  document.addEventListener('mousemove', onDrag);
-  document.addEventListener('mouseup', stopDrag);
-});
+onMounted(() => {});
 
-onUnmounted(() => {
-  // No signals to disconnect
-});
+onUnmounted(() => {});
 </script>

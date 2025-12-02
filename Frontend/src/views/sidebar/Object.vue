@@ -478,14 +478,6 @@ const CloseFloat = async () => {
   }
 };
 
-const handleResizeMove = (e) => {
-  if (dragState.value.isResizing) onResize(e);
-};
-
-const handleResizeUp = () => {
-  if (dragState.value.isResizing) stopResize();
-};
-
 const resizeBlockly = () => {
   try {
     if (!workspace.value) return;
@@ -522,20 +514,7 @@ onMounted(() => {
     character.value = decodeURIComponent(route.query.path || '');
     routename.value = route.query.routename || '';
     initBlockly();
-    if (typeof handleResizeMove === 'function') {
-      document.addEventListener('mousemove', handleResizeMove);
-    }
-    if (typeof handleResizeUp === 'function') {
-      document.addEventListener('mouseup', handleResizeUp);
-    }
-    if (typeof onDrag === 'function') {
-      document.addEventListener('mousemove', onDrag);
-    }
-    if (typeof stopDrag === 'function') {
-      document.addEventListener('mouseup', stopDrag);
-    }
     window.addEventListener('resize', handleWindowResize);
-    // 初次进入如果默认是 BlocklyProgram，也执行一次
     if (ActiveTab.value === 'BlocklyProgram') {
       nextTick(() => resizeBlockly());
     }
@@ -545,10 +524,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  document.removeEventListener('mousemove', handleResizeMove);
-  document.removeEventListener('mouseup', handleResizeUp);
-  document.removeEventListener('mousemove', onDrag);
-  document.removeEventListener('mouseup', stopDrag);
   window.removeEventListener('resize', handleWindowResize);
 });
 </script>
