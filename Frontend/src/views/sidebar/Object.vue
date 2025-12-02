@@ -151,6 +151,8 @@ import { useErrorHandler } from '@/composables/useErrorHandler.js';
 const { error: logError, warn: logWarn } = useErrorHandler('Object');
 const {dragState, startDrag, startResize, stopDrag, onDrag, stopResize, onResize} = useDragResize();
 const workspace = ref(null);
+const workspaceChangeListener = ref(null);  // 保存监听器引用以便清理
+const undoCleanupTimer = ref(null);  // 定期清理 undo 栈的定时器
 const character = ref('');
 const px = ref('0.0'), py = ref('0.0'), pz = ref('0.0');
 const rx = ref('0.0'), ry = ref('0.0'), rz = ref('0.0');
@@ -195,26 +197,41 @@ const createNewBroadcast = () => {
   }
 };
 
+// 使用模块级变量存储当前 actorname，供 block 定义使用
+// 这样 block 定义只需注册一次，但可以动态获取当前 actor
+let currentActorName = '';
+let blocksRegistered = false;
+
+// 提供给 block 定义使用的 getter
+const getActorName = () => currentActorName;
+
 const initBlocklyAndGenerators = () => {
+  // 更新当前 actor 名称
+  currentActorName = actorname.value || '';
+  
+  // blocks 和 generators 只需全局注册一次
+  if (!blocksRegistered) {
+    // 传入 getter 函数而非 ref，避免闭包问题
+    defineEngineBlocks({ get value() { return currentActorName; } });
+    defineAppearanceBlocks({ get value() { return currentActorName; } });
+    defineEventBlocks({ get value() { return currentActorName; } }, flash, broadcastList, createNewBroadcast);
+    defineControlBlocks({ get value() { return currentActorName; } });
+    defineDetectBlocks({ get value() { return currentActorName; } });
+    defineMathBlocks();
+    defineVariableBlocks();
+    defineListBlocks({ get value() { return currentActorName; } });
 
-  defineEngineBlocks(actorname);
-  defineAppearanceBlocks(actorname);
-  defineEventBlocks(actorname, flash, broadcastList, createNewBroadcast);
-  defineControlBlocks(actorname);
-  defineDetectBlocks(actorname);
-  defineMathBlocks();
-  defineVariableBlocks();
-  defineListBlocks(actorname);
-
-  defineEngineGenerators();
-  defineAppearanceGenerators();
-  defineEventGenerators();
-  defineControlGenerators();
-  defineDetectGenerators();
-  defineMathGenerators();
-  defineVariableGenerators();
-  defineListGenerators();
-
+    defineEngineGenerators();
+    defineAppearanceGenerators();
+    defineEventGenerators();
+    defineControlGenerators();
+    defineDetectGenerators();
+    defineMathGenerators();
+    defineVariableGenerators();
+    defineListGenerators();
+    
+    blocksRegistered = true;
+  }
 };
 
 const saveWorkspaceToFile = async (workspaceData) => {
@@ -308,6 +325,12 @@ const initBlockly = () => {
     initBlocklyAndGenerators();
 
     workspace.value = Blockly.inject(blocklyDiv, WORKSPACE_CONFIG);
+    
+    // 注册右键菜单（先尝试移除旧的，避免重复注册）
+    try { Blockly.ContextMenuRegistry.registry.unregister('saveWorkspace'); } catch {}
+    try { Blockly.ContextMenuRegistry.registry.unregister('loadWorkspace'); } catch {}
+    try { Blockly.ContextMenuRegistry.registry.unregister('executePythonCode'); } catch {}
+    
     Blockly.ContextMenuRegistry.registry.register({
       displayText: '保存工作区',
       preconditionFn: (scope) => {
@@ -359,49 +382,57 @@ const initBlockly = () => {
       toolboxDiv.style.overflow = 'hidden';
     }
 
-    setupBlockListener();
-    workspace.value.addChangeListener((event) => {
+    // 只添加一次 changeListener，保存引用以便清理
+    workspaceChangeListener.value = (event) => {
       try {
         if (event.type === Blockly.Events.BLOCK_CREATE) {
           handleBlockCreate(event);
         }
-        if (event.type === Blockly.Events.BLOCK_DELETE) {
-          if (event.blockId) {
-            const block = workspace.value.getBlockById(event.blockId);
-            if (block) {
-            }
-          }
-        }
       } catch (err) {
         logError('Blockly 事件监听异常', err);
       }
-    });
+    };
+    workspace.value.addChangeListener(workspaceChangeListener.value);
   } catch (err) {
     logError('initBlockly 初始化异常', err);
   }
 };
 
-const setupBlockListener = () => {
-  if (!workspace.value) {
-    logWarn('setupBlockListener: workspace 未初始化');
-    return;
-  }
-  workspace.value.addChangeListener((event) => {
-    try {
-      if (event.type === Blockly.Events.BLOCK_CREATE) {
-        handleBlockCreate(event);
-      }
-      if (event.type === Blockly.Events.BLOCK_DELETE) {
-        if (event.blockId) {
-          const block = workspace.value.getBlockById(event.blockId);
-          if (block) {
-          }
-        }
-      }
-    } catch (err) {
-      logError('Blockly 事件监听异常', err);
+// 清理 Blockly undo 栈，释放内存
+const clearUndoStack = () => {
+  try {
+    if (workspace.value) {
+      workspace.value.clearUndo();
     }
-  });
+  } catch (e) {
+    // ignore
+  }
+};
+
+// 清理 Blockly workspace
+const disposeBlockly = () => {
+  try {
+    // 停止清理定时器
+    if (undoCleanupTimer.value) {
+      clearInterval(undoCleanupTimer.value);
+      undoCleanupTimer.value = null;
+    }
+    
+    if (workspace.value) {
+      // 移除 changeListener
+      if (workspaceChangeListener.value) {
+        workspace.value.removeChangeListener(workspaceChangeListener.value);
+        workspaceChangeListener.value = null;
+      }
+      // 清理 undo 栈
+      workspace.value.clearUndo();
+      // 销毁 workspace（释放所有 DOM、事件、SVG）
+      workspace.value.dispose();
+      workspace.value = null;
+    }
+  } catch (e) {
+    logError('disposeBlockly 失败', e);
+  }
 };
 
 const handleBlockCreate = (event) => {
@@ -511,10 +542,16 @@ onMounted(() => {
   try {
     scenename.value = route.query.sceneName || '';
     actorname.value = route.query.objectName || '';
+    // 更新模块级变量，供 block 定义使用
+    currentActorName = actorname.value;
     character.value = decodeURIComponent(route.query.path || '');
     routename.value = route.query.routename || '';
     initBlockly();
     window.addEventListener('resize', handleWindowResize);
+    
+    // 每 60 秒清理一次 undo 栈，防止内存无限增长
+    undoCleanupTimer.value = setInterval(clearUndoStack, 60000);
+    
     if (ActiveTab.value === 'BlocklyProgram') {
       nextTick(() => resizeBlockly());
     }
@@ -525,6 +562,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleWindowResize);
+  // 销毁 Blockly workspace 防止内存泄漏
+  disposeBlockly();
 });
 </script>
 

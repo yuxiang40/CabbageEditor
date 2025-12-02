@@ -6,7 +6,11 @@ export const WORKSPACE_CONFIG = {
   theme: CoronaTheme,
   toolboxPosition: 'start',
   horizontalLayout: false,
-  ContextMenu:true,
+  ContextMenu: true,
+  
+  // 内存优化：限制 undo 历史栈大小
+  maxUndo: 50,  // 默认无限制，这里限制为 50 步
+  
   scrollbars: {
     horizontal: false,
     vertical: false,
