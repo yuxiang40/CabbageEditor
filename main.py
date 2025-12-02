@@ -16,7 +16,7 @@ app_config = get_app_config()
 # 3. 设置环境变量（必须在导入 Qt 之前）
 if not app_config.runtime.enable_gpu:
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
-        "--disable-gpu --disable-gpu-compositing --enable-logging=stderr"
+        "--js-flags=--expose-gc --disable-gpu --disable-gpu-compositing --enable-logging=stderr"
     )
     os.environ["QTWEBENGINE_DISABLE_GPU"] = "1"
     os.environ["QT_QUICK_BACKEND"] = "software"
@@ -97,20 +97,7 @@ def main():
     elif app_mode == "client":
         # 客户端模式：启动 Qt 桌面应用
         print(f"Running in CLIENT mode. Starting Qt application...")
-
-        # 启动 Qt 应用
-        from Backend.window_layout import main_window
-        from Backend.utils.core.cleanup import cleanup_blockly_files
-        from Backend.utils.gui.script_runner import ScriptRunner
-
-        app, window = main_window.init_app()
-        script_runner = ScriptRunner(app)
-
-        print("Qt application started.")
-        cleanup_blockly_files()
-        while True:
-            script_runner.load_and_run()
-            app.processEvents()
+        _run_client_mode()
 
     else:
         print(
@@ -118,6 +105,51 @@ def main():
             file=sys.stderr,
         )
         sys.exit(1)
+
+
+def _run_client_mode():
+    """
+    客户端模式的实现
+    
+    优化：
+    1. 使用标准的 Qt 事件循环（app.exec()）替代手动 while True
+    2. 使用 QTimer 定期检查脚本变化，避免 CPU 空转
+    3. ScriptRunner 使用 QFileSystemWatcher 监听文件变化
+    """
+    from PySide6.QtCore import QTimer
+    
+    from Backend.window_layout import main_window
+    from Backend.utils.core.cleanup import cleanup_blockly_files
+    from Backend.utils.gui.script_runner import ScriptRunner
+
+    # 初始化 Qt 应用
+    app, window = main_window.init_app()
+    
+    # 清理上次运行的残留文件
+    cleanup_blockly_files()
+    
+    # 创建脚本运行器（带文件和目录监听）
+    script_runner = ScriptRunner(app)
+    script_runner.start_watching()
+    
+    # QTimer 作为后备检测机制
+    # 目录监听是主要机制，但某些系统上可能有延迟
+    # 100ms 间隔确保快速响应
+    check_timer = QTimer()
+    check_timer.timeout.connect(script_runner.check_and_run)
+    check_timer.start(100)  # 100ms 间隔
+    
+    print("Qt application started. Using event-driven script execution.")
+    
+    # 使用标准的 Qt 事件循环
+    # 这比 while True + processEvents() 更高效，CPU 会在无事件时休眠
+    exit_code = app.exec()
+    
+    # 清理资源
+    check_timer.stop()
+    script_runner.cleanup()
+    
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":
