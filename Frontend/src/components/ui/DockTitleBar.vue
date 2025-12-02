@@ -7,7 +7,6 @@
     @pointerup="onPointerUp"
     @pointercancel="onPointerUp"
     @lostpointercapture="onPointerUp"
-    @mousedown.prevent.stop
     style="touch-action: none; -webkit-user-select: none; user-select: none;"
   >
     <div class="text-white font-medium w-auto whitespace-nowrap">{{ title }}</div>
@@ -18,13 +17,13 @@
       <!-- 仅保留一个 浮动/停靠 切换按钮 + 关闭按钮 -->
       <div class="flex items-center space-x-1">
         <!-- toggle floating -->
-        <button @click.stop="onToggleFloat"
+        <button @pointerdown.stop @click.stop="onToggleFloat"
                 title="切换浮动/停靠"
                 class="px-2 py-1 bg-gray-700 hover:bg-gray-600 text-white text-sm rounded transition-colors duration-200">
           ⤢
         </button>
 
-        <button @click.stop="$emit('close')"
+        <button @pointerdown.stop @click.stop="onClose"
                 class="px-2 py-1 bg-gray-700 hover:bg-gray-600 text-white text-sm rounded transition-colors duration-200">
           ×
         </button>
@@ -105,6 +104,10 @@ function onPointerUp(e) {
 
 function onToggleFloat() {
   try { emit('toggleFloat'); } catch (_) {}
+}
+
+function onClose() {
+  emit('close');
 }
 </script>
 
