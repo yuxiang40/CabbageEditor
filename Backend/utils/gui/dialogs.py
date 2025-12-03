@@ -7,11 +7,14 @@ class FileHandler:
     def __init__(self):
         super().__init__()
 
-    def open_file(self, caption="打开文件", file="所有文件 (*.*)", default_dir=None):
+    def open_file(self, caption="打开文件", file="所有文件 (*.*)", default_dir=None, read_content=True):
         if default_dir is None:
             default_dir = os.getcwd()
         file_path, _ = QFileDialog.getOpenFileName(None, caption, default_dir, file)
         if file_path:
+            if not read_content:
+                return None, file_path
+
             try:
                 with open(file_path, 'r', encoding='utf-8') as file:
                     content = file.read()

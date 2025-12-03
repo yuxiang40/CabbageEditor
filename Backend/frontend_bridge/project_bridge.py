@@ -8,7 +8,7 @@ from Backend.utils import FileHandler
 
 # 文件类型配置表
 _FILE_TYPE_CONFIG = {
-    "model": ("选择模型文件", "3D模型文件 (*.obj *.fbx *.dae *.usd *.usda *.usdz)"),
+    "model": ("选择模型文件", "3D模型文件 (*.obj *.fbx *.3ds *.dae *.usd *.usda *.usdz)"),
     "multimedia": ("选择多媒体文件", "多媒体文件 (*.mp4 *.avi *.mov *.mp3 *.wav)"),
     "scene": ("选择场景文件", "场景文件 (*.json)"),
 }
@@ -29,7 +29,10 @@ class ProjectService(QObject):
             raise ValueError(f"不支持的文件类型: {file_type}")
         
         title, filter_str = config
-        content, file_path = self.file_handler.open_file(title, filter_str)
+        
+        # 只有场景文件需要读取内容，其他类型（模型/多媒体）通常是二进制文件，只需路径
+        read_content = (file_type == "scene")
+        content, file_path = self.file_handler.open_file(title, filter_str, read_content=read_content)
         
         if not file_path:
             return None
