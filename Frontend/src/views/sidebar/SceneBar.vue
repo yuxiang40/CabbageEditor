@@ -185,6 +185,7 @@ const getTypeShort = (type) => {
     'camera': 'Camera',
     'obj': 'Mesh',
     'fbx': 'Mesh',
+    '3ds': 'Mesh',
     'dae': 'Mesh',
     'usd': 'Mesh',
     'usdz': 'Mesh',
