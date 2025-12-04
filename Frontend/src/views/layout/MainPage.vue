@@ -314,7 +314,7 @@ const createScene = async () => {
 
 onMounted(async () => {
   await Bridge.waitForChannel();
-  await createScene();
+  // await createScene();
   await cabbagetalk();
   document.addEventListener('keydown', handleKeyDown);
 });

@@ -33,9 +33,7 @@ def _scene_snapshot(scene) -> Dict[str, Any]:
     return {
         "name": scene.name,
         "sun_direction": getattr(scene, "sun_direction", [0.0, -1.0, 0.0]),
-        "actors": [_actor_payload(actor) for actor in scene.get_actors()],
-        "cameras": [{"name": getattr(camera, "name", "")} for camera in scene.get_cameras()],
-        "lights": [{"name": getattr(light, "name", "")} for light in scene.get_lights()],
+        "actors": [_actor_payload(actor) for actor in scene.get_actors()]
     }
 
 
